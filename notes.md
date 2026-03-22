@@ -1,83 +1,5279 @@
-1. http client
-    - tworzenie wiadomosci i wysylka
-    - autoryzacja
-    - tworzenie naglowka
-2. rest api
-3. odata
-4. permission set 
-    - z al
-    - łączenie
-    - permission do konkretncyh tabel w obiekcie
-5. single/multi tenant architecture
-6. telemetry
-    - ustawienia w app.json
-    - custom telemetry - parametry funkcji - co znacza i jak dzialaja
-    - sessionlogmessage
-7. upgrade codeunit
-    - moduledependencyinfo
-    - moduleinfo
-    - sessioninformation
-8. datatransfer object
-9. debugowanie - rozne typy
-    - jak musi byc ustawiony app.json
-        - widocznosc kodu
-        - allowdebugging
-    - snapshot debugging - konfiguracja
-10. usuwanie pol i globalnych funkcji
-    - jaka kolejnosc
-    - ustawienie obsolete state i obsolete reason
-11. Kiedy extension może zostać odinstalowany na prod cloud po upgradzie
-12. platform i runtime w app json
-13. connect i add on app
-14. test codeunit
-    - rollback
-    - test isolation
-    - error behavior
-    - commit behavior
-    - operacje na page
-        - enabled
-        - invoke
-        - visible
-        - trap
-    - handler method
-15. query object
-    - podstawy
-    - typy zlaczenie tabel
-    - uzycie w kodzie
-16. xmlport do eksportu danych 
-    - podstawowe info
-17. role center page
-    - jak sie programuje
-18. instream i outstream
-    - jak wczytywac i zapisywac dane
-    - codeunit temp blob
-    - downloadfromstream
-19. flowfield
-    - konstrukcja filtra
-    - typy calc formula
-20. access modifier
-    - internal
-    - protected
-21. KQl dla application insight - podstawy skladni
-22. Interfejsy - przypomniec sobie
-23. json - przypomniec sobie
-24. Style i style expr dla pol na page
-25. czy  jest cos takiego jak DataVersion w appjson?
-26. Jest cos takiego jak design patter for setup table: no series, adapter, singleton
-27. Składnia tablerelation dla pola na tabeli
-28. Składnia sourceTableView
-29. RunPageLink i RunPageView
-30. Zakres obiektow
-31. Description na polu na page
-32. Jakie rzeczy moga byc zmieniane w extension obiektu, np. jakie property pola na tabeli
-33. rad.json
-34. Azure apps
-35. Publikowanie extension do appsource
-36. app.json
-    - widocznosc kodu
-        - showmycode
-        - allowdownloadingsource
-37. contextsensitivehelpproperty
-38. Typy eventow
-39. sequential tips
-40. error collections
+﻿# MB-820 Study Notes
+
+These notes are meant for learning, not only for last-minute revision. Each topic explains:
+- what the concept is
+- how it works in Business Central / AL
+- when to use it
+- what to avoid
+- what is likely to appear on the exam
+
+---
+## 1. HttpClient
+### 1. What is `HttpClient`
+
+`HttpClient` in AL is the standard way to send **outbound HTTP/HTTPS requests** from Business Central to another system.
+
+Typical use cases:
+
+* call external REST APIs
+* send data to middleware
+* download JSON/XML/text content
+* trigger webhooks or Azure Functions
+* integrate with third-party SaaS systems
+
+Important distinction:
+
+* `HttpClient` is used to call **other systems from Business Central**
+* it is **not** used to expose Business Central data to external clients
+
+To expose Business Central, you usually use:
+
+* API pages
+* OData
+* web services
+
+---
+
+### 2. Main AL types used with `HttpClient`
+
+In practice, you almost never use only `HttpClient`. A normal call uses several AL types together:
+
+* `HttpClient` → sends the request
+* `HttpRequestMessage` → represents the full request
+* `HttpResponseMessage` → represents the server response
+* `HttpContent` → represents the request or response body
+* `HttpHeaders` → used to set or inspect headers
+
+How to understand them:
+
+* `HttpClient` = the sender
+* `HttpRequestMessage` = envelope
+* `HttpContent` = body inside the envelope
+* `HttpResponseMessage` = what comes back
+
+---
+
+### 3. Two common ways to send a request
+
+You can use:
+
+#### Option 1: shortcut methods on `HttpClient`
+
+Examples:
+
+* `Client.Get(...)`
+* `Client.Post(...)`
+* `Client.Put(...)`
+* `Client.Delete(...)`
+
+This is fine for simple calls.
+
+#### Option 2: `HttpRequestMessage` + `Client.Send(...)`
+
+This is the more flexible pattern and the one you should know best for the exam.
+
+Use it when you need:
+
+* custom headers
+* custom HTTP methods
+* full control over body and content headers
+* better readability for complex integration logic
+
+---
+
+### 4. Typical flow of an outbound HTTP call
+
+Typical developer flow:
+
+1. build the target URL
+2. create the body if needed
+3. create request headers
+4. send the request
+5. check whether the request was actually sent
+6. check the returned HTTP status code
+7. read and parse the response body
+
+Very important distinction:
+
+* **transport success** = the request could be sent
+* **HTTP success** = the remote service returned a success status code such as `200` or `201`
+
+These are not the same.
+
+You can have:
+
+* successful send + failed response (`400`, `401`, `500`)
+* failed send + no response at all
+
+That is one of the most common integration misunderstandings.
+
+---
+
+### 5. Authentication
+
+Common authentication models:
+
+* Bearer token / OAuth2
+* Basic authentication
+* API key in a custom header
+
+For modern Business Central integrations, the safest exam answer is usually:
+
+* OAuth2 + `Authorization: Bearer <token>`
+
+Example:
+
+```al
+Request.GetHeaders(Headers);
+Headers.Add('Authorization', StrSubstNo('Bearer %1', AccessToken));
+```
+
+You should also know:
+
+* Business Central often obtains a token first, then uses `HttpClient`
+* the token is usually inserted into the `Authorization` header
+* secrets/tokens should not be hardcoded in AL source
+
+---
+
+### 6. Request headers vs content headers
+
+This is a classic exam trap.
+
+Headers are not all set in the same place.
+
+#### Request headers
+
+These belong to the request itself:
+
+* `Authorization`
+* `Accept`
+* custom API key headers
+
+#### Content headers
+
+These belong to the body:
+
+* `Content-Type`
+* content-specific headers
+
+Example for JSON:
+
+```al
+Content.WriteFrom(JsonText);
+Content.GetHeaders(Headers);
+Headers.Clear();
+Headers.Add('Content-Type', 'application/json');
+Request.Content := Content;
+```
+
+If you put `Content-Type` in the wrong header collection, some APIs reject the request or interpret it incorrectly.
+
+---
+
+### 7. Building the request body
+
+For JSON integrations, the normal flow is:
+
+1. build JSON as `Text`
+2. write the text into `HttpContent`
+3. set `Content-Type = application/json`
+4. assign content to the request
+
+Example:
+
+```al
+Content.WriteFrom(JsonText);
+Request.Content := Content;
+```
+
+This topic is closely connected with JSON handling in AL:
+
+* build JSON using `JsonObject` / `JsonArray`
+* serialize it to `Text`
+* write it to `HttpContent`
+
+---
+
+### 8. SaaS-specific behavior
+
+In Business Central online, outbound HTTP calls are subject to security rules.
+
+This means:
+
+* even correct AL code can fail if outbound HTTP is not allowed for the extension
+* the issue may be configuration/security-related, not code-related
+
+So on the exam, if the code looks correct but the call still cannot leave Business Central online, think about:
+
+* environment restrictions
+* extension settings for outbound HTTP
+
+---
+
+### 9. Error handling and response handling
+
+A robust integration should handle at least three layers of failure:
+
+#### Layer 1: send/transport failure
+
+The request could not be sent at all.
+
+#### Layer 2: HTTP failure
+
+The request reached the server, but the response is a failure:
+
+* `400`
+* `401`
+* `403`
+* `404`
+* `500`
+
+#### Layer 3: payload failure
+
+The server returned a response, but:
+
+* the body is malformed
+* JSON parsing fails
+* expected values are missing
+
+Typical pattern:
+
+```al
+if not Client.Send(Request, Response) then
+    Error('The HTTP request could not be sent.');
+
+if not Response.IsSuccessStatusCode() then
+    Error('The service returned status code %1.', Response.HttpStatusCode());
+
+Response.Content().ReadAs(ResponseText);
+```
+
+You should not parse the response before checking the status code.
+
+---
+
+### 10. Typical developer scenario
+
+Suppose Business Central must send a customer to an external CRM.
+
+You usually need:
+
+1. JSON payload creation
+2. access token retrieval
+3. request construction
+4. request headers
+5. response handling
+6. logging if the call fails
+
+Example:
+
+```al
+procedure SendCustomer(JsonText: Text; Url: Text; AccessToken: Text)
+var
+  Client: HttpClient;
+  Request: HttpRequestMessage;
+  Response: HttpResponseMessage;
+  Content: HttpContent;
+  Headers: HttpHeaders;
+  ResponseText: Text;
+begin
+  Request.Method := 'POST';
+  Request.SetRequestUri(Url);
+
+  Content.WriteFrom(JsonText);
+  Content.GetHeaders(Headers);
+  Headers.Clear();
+  Headers.Add('Content-Type', 'application/json');
+  Request.Content := Content;
+
+  Request.GetHeaders(Headers);
+  Headers.Add('Authorization', StrSubstNo('Bearer %1', AccessToken));
+  Headers.Add('Accept', 'application/json');
+
+  if not Client.Send(Request, Response) then
+    Error('The request could not be sent.');
+
+  if not Response.IsSuccessStatusCode() then
+    Error('HTTP error: %1', Response.HttpStatusCode());
+
+  Response.Content().ReadAs(ResponseText);
+end;
+```
+
+Interpretation:
+
+* the body is JSON
+* auth is Bearer token
+* `Accept` says JSON is expected back
+* `Content-Type` describes the body being sent
+
+---
+
+### 11. Most important rules and practices
+
+* Keep HTTP transport logic in dedicated codeunits.
+* Separate request sending from JSON mapping and business logic.
+* Use `HttpRequestMessage` when you need full control.
+* Put request headers and content headers in the correct place.
+* Validate `IsSuccessStatusCode()` before parsing the response.
+* Never hardcode secrets or tokens in source code.
+* Add telemetry for failed calls and important integration milestones.
+
+---
+
+### 12. Common pitfalls
+
+#### Pitfall 1
+
+Treating “request sent” as the same thing as “request succeeded”
+
+* `Client.Send(...)` can return `true`
+* but the remote API can still respond with `401`, `404`, or `500`
+
+#### Pitfall 2
+
+Putting `Content-Type` in the wrong header collection
+
+* `Content-Type` normally belongs to `HttpContent`
+
+#### Pitfall 3
+
+Parsing the response body without checking the HTTP status code
+
+* the body may be error text, not the JSON structure you expect
+
+#### Pitfall 4
+
+Assuming the environment allows outbound HTTP in SaaS
+
+* correct code can still fail because of configuration/security rules
+
+---
+
+## Exam summary
+
+Remember:
+
+* `HttpClient` is used for outbound integration calls from Business Central to external services.
+* `HttpRequestMessage`, `HttpResponseMessage`, `HttpContent`, and `HttpHeaders` are the normal companion types.
+* `Authorization` belongs on the request, while `Content-Type` usually belongs on `HttpContent`.
+* A request can be sent successfully and still fail at the HTTP level.
+* In Business Central online, outbound HTTP use must be allowed for the extension.
+
+### Possible exam questions
+
+* What is the difference between request headers and content headers in an `HttpClient` call?
+* Why can `Client.Send(...)` succeed even when the integration still fails functionally?
+* What does `Response.IsSuccessStatusCode()` check?
+* When should you use `HttpRequestMessage` instead of only shortcut methods on `HttpClient`?
+* Why can correct outbound HTTP code still fail in Business Central online?
+
+---
+
+## 2. REST API
+### 1. What is a REST API
+
+REST is an architectural style for exposing resources over HTTP.
+
+For exam purposes, the most important ideas are:
+
+* resources are identified by URLs
+* operations are mapped to HTTP methods
+* the server does not keep conversational state between requests
+* payloads are usually JSON
+
+Typical examples of resources:
+
+* `/customers`
+* `/items`
+* `/salesOrders`
+
+So a REST API is not “just a web service”. It is a **resource-oriented HTTP contract**.
+
+---
+
+### 2. HTTP methods you should know
+
+The standard methods:
+
+* `GET` = read data
+* `POST` = create data
+* `PATCH` = partial update
+* `PUT` = full replace/update
+* `DELETE` = remove data
+
+In Business Central APIs, the most common methods you should recognize are:
+
+* `GET`
+* `POST`
+* `PATCH`
+* `DELETE`
+
+Exam questions often test whether you can match the correct method to the business action.
+
+---
+
+### 3. REST in Business Central
+
+In Business Central, when you want to expose data or business entities for integration, the preferred option is usually:
+
+* **API pages**
+
+Why:
+
+* they are built for integration, not UI
+* they support versioning
+* they produce a cleaner external contract
+* they are safer for long-term external consumption
+
+This is the most important practical answer for MB-820.
+
+If the question is:
+
+> “How should I expose Business Central data for an external REST integration?”
+
+the safest answer is usually:
+
+* build an API page
+
+---
+
+### 4. What an API page looks like in AL
+
+Typical API page properties:
+
+* `PageType = API`
+* `APIPublisher`
+* `APIGroup`
+* `APIVersion`
+* `EntityName`
+* `EntitySetName`
+* `SourceTable`
+
+Example:
+
+```al
+page 50100 CustomerApi
+{
+    PageType = API;
+    APIPublisher = 'mycompany';
+    APIGroup = 'sales';
+    APIVersion = 'v1.0';
+    EntityName = 'customer';
+    EntitySetName = 'customers';
+    SourceTable = Customer;
+}
+```
+
+Interpretation:
+
+* `APIPublisher`, `APIGroup`, `APIVersion` shape the endpoint namespace
+* `EntityName` is the singular name
+* `EntitySetName` is the plural collection name
+
+---
+
+### 5. Why versioning matters so much
+
+External systems depend on:
+
+* endpoint names
+* field names
+* request body shape
+* response body shape
+* filtering and behavior
+
+If you change those without care, clients break.
+
+That is why versioning is not just a nice property. It is part of making the integration **stable and supportable**.
+
+In practice:
+
+* avoid breaking changes in an existing version
+* add a new version when the contract must change
+
+---
+
+### 6. Idempotency
+
+Idempotency is a standard API concept and a common integration topic.
+
+Meaning:
+
+* repeating the same request should not create additional unintended side effects
+
+Typical understanding:
+
+* `GET` should be idempotent
+* `DELETE` is usually idempotent
+* `POST` is usually not idempotent
+
+Why it matters:
+
+* clients retry requests
+* networks fail
+* middleware may resend after timeouts
+
+If the operation is not designed carefully, retries can create duplicates.
+
+---
+
+### 7. API page vs regular page exposed as service
+
+This comparison is very important.
+
+#### API page
+
+* integration-oriented
+* versioned
+* clearer external contract
+* preferred for external consumers
+
+#### Regular page exposed as service
+
+* UI-oriented
+* shape may reflect user interface design
+* usually less stable as an integration contract
+
+So for long-term integrations:
+
+* API page is usually the correct answer
+
+---
+
+### 8. Typical developer scenario
+
+Suppose an external webshop must create and update customers in Business Central.
+
+A good BC-side design usually looks like this:
+
+1. create an API page for the customer entity
+2. expose only fields needed externally
+3. use a stable version such as `v1.0`
+4. avoid tying the contract to UI-only page behavior
+
+This is better than exposing a random list page and hoping it behaves like a proper API.
+
+---
+
+### 9. Most important rules and practices
+
+* Prefer API pages for external integrations.
+* Treat API design as a contract, not just data exposure.
+* Keep names stable and predictable.
+* Use versioning deliberately.
+* Avoid exposing internal or UI-only design details.
+* Think about filtering, paging, and retry behavior.
+
+---
+
+### 10. Common pitfalls
+
+#### Pitfall 1
+
+Using a regular page as if it were a well-designed REST API
+
+* it may work technically
+* but it is often the wrong long-term contract
+
+#### Pitfall 2
+
+Changing field names or behavior in an existing API version
+
+* this can break external consumers
+
+#### Pitfall 3
+
+Ignoring idempotency
+
+* retried calls can create duplicates or inconsistent state
+
+#### Pitfall 4
+
+Thinking REST in BC means “any page exposed over HTTP”
+
+* the integration-safe answer is usually an API page
+
+---
+
+## Exam summary
+
+Remember:
+
+* REST is a resource-oriented HTTP architecture.
+* `GET`, `POST`, `PATCH`, `PUT`, and `DELETE` have distinct meanings.
+* In Business Central, API pages are the preferred way to expose a REST-style contract.
+* Versioning matters because external consumers depend on stable endpoint behavior.
+* API pages are usually a better integration choice than exposing regular UI pages.
+
+### Possible exam questions
+
+* Why are API pages usually preferred over exposing regular pages as services?
+* Which HTTP methods are typically used for create, read, update, and delete operations?
+* Why is versioning important for a Business Central REST API?
+* What is meant by idempotency in an integration API?
+* Which API page properties define the public contract namespace?
+
+---
+
+## 3. OData
+### 1. What is OData
+
+OData is a standard protocol for querying and manipulating data over HTTP.
+
+In Business Central, it is used to let external clients:
+
+* read data
+* filter data
+* select only required fields
+* page through result sets
+* sometimes expand related entities
+
+So OData is not just “HTTP with JSON”. It is a **standardized query protocol**.
+
+---
+
+### 2. OData in Business Central
+
+Business Central supports OData V4.
+
+In practice, OData can be used with:
+
+* pages
+* queries
+* APIs
+
+But these options should not be treated as equivalent.
+
+Architecturally:
+
+* page-based OData is more UI-oriented
+* query-based OData is strong for read-only data sets
+* API pages are usually better for stable integration contracts
+
+---
+
+### 3. Most important OData query options
+
+You should recognize these:
+
+* `$filter`
+* `$select`
+* `$orderby`
+* `$top`
+* `$skip`
+* `$expand`
+
+Meaning:
+
+* `$filter` = restrict rows
+* `$select` = choose returned fields
+* `$orderby` = sort result
+* `$top` = take first N rows
+* `$skip` = skip first N rows
+* `$expand` = include related data
+
+These are common exam items because they define what makes OData different from a basic custom endpoint.
+
+---
+
+### 4. Page-based OData
+
+You can expose a page via OData.
+
+This is technically useful, but there is an important limitation:
+
+* a page is a UI object first
+
+That means:
+
+* the shape of the exposed data can reflect UI design
+* the contract is not always ideal for long-term integration
+* changes to the page can affect the exposed service surface
+
+So page-based OData can work, but it is not always the best integration design.
+
+---
+
+### 5. Query-based OData
+
+A query object is often better when you need:
+
+* read-only data
+* joined data from multiple tables
+* aggregated data
+* reporting/integration output
+
+This is a more data-oriented design than exposing a UI page.
+
+So if an external system needs:
+
+* a flat reporting feed
+* combined data from several tables
+* optimized reads
+
+then a query object is often a strong choice.
+
+---
+
+### 6. API pages and OData
+
+Business Central APIs also use OData conventions.
+
+This is why people sometimes confuse:
+
+* “OData”
+* “REST API”
+
+The safe understanding is:
+
+* API pages in BC are built on OData conventions
+* but API pages are a more deliberate integration contract than simply exposing a random page
+
+So for external application integrations:
+
+* API pages are usually the preferred answer
+
+---
+
+### 7. Typical developer scenario
+
+Suppose an external reporting tool needs:
+
+* customer number
+* customer name
+* salesperson code
+* balance summary
+
+If the data must be read-only and optimized, a good approach is often:
+
+* query object + OData exposure
+
+If the requirement is a long-term external entity API with stable versioning:
+
+* API page is usually better
+
+---
+
+### 8. Most important rules and practices
+
+* Know that Business Central supports OData V4.
+* Use page OData carefully because pages are UI-oriented.
+* Use query objects for read-only joined/aggregated datasets.
+* Use API pages when you need a stable integration contract.
+* Treat OData as a protocol with query semantics, not just “generic REST”.
+
+---
+
+### 9. Common pitfalls
+
+#### Pitfall 1
+
+Treating OData as exactly the same thing as a custom REST API
+
+* OData has its own standard query language and behavior
+
+#### Pitfall 2
+
+Using a page as the integration model without considering that it is designed for UI first
+
+#### Pitfall 3
+
+Using the wrong object type for the scenario
+
+* query object is better for read-only joined data
+* API page is better for stable entity contract
+
+#### Pitfall 4
+
+Thinking OData is only about “exposing data”
+
+* in practice, the object choice behind the OData endpoint matters a lot
+
+---
+
+## Exam summary
+
+Remember:
+
+* OData is a standard protocol for querying/manipulating data over HTTP.
+* Business Central supports OData V4.
+* Important query options include `$filter`, `$select`, `$orderby`, `$top`, `$skip`, and `$expand`.
+* Page-based OData is often more UI-oriented.
+* Query objects are strong for read-only joined datasets.
+* API pages are usually preferred for stable external integrations.
+
+### Possible exam questions
+
+* What is the difference between exposing a page through OData and designing an API page?
+* Which OData query options are most common in Business Central integrations?
+* When is a query object a better OData choice than a page?
+* Why is page-based OData often less stable than an API page?
+* What does `$select` or `$filter` do in an OData call?
+
+---
+
+## 4. Permission Set
+### 1. What is a Permission Set
+
+A `permissionset` in AL is an object used to define a **set of permissions** for data and application objects. That set can then be assigned to a user or group. In AL, you can also extend an existing set by using `permissionsetextension`.
+
+Key distinction:
+
+* **Permission Set** = full permission set definition
+* **Permission Set Extension** = extends an existing set; changes are **additive** (they only add permissions)
+
+---
+
+### 2. What a Permission Set looks like in AL
+
+Example:
+
+```al
+permissionset 50100 MyPermSet
+{
+    Assignable = true;
+    Caption = 'My Permission Set';
+
+    Permissions =
+        tabledata Customer = R,
+        tabledata "Sales Header" = RIMD,
+        page "Customer Card" = X,
+        codeunit "My Mgt." = X;
+}
+```
+
+Meaning:
+
+* `tabledata` → permissions to **table data**
+* `page`, `report`, `codeunit`, `query`, `xmlport`, `table` → usually `X` (execute / access to the object)
+
+---
+
+### 3. Table permissions — the most important part
+
+For `tabledata`, you can set:
+
+* `R` = Read
+* `I` = Insert
+* `M` = Modify
+* `D` = Delete
+
+Example:
+
+```al
+Permissions =
+    tabledata Item = R,
+    tabledata "Sales Line" = RIM,
+    tabledata "Purchase Header" = RIMD;
+```
+
+This applies to **records in the table**, not to the table object itself.
+
+#### Important: `table` vs `tabledata`
+
+This is a very common exam trap:
+
+* `table Customer = X` → permission to the table object
+* `tabledata Customer = RIMD` → permission to the data in the table
+
+In real business scenarios, what you usually care about is `tabledata`. Data operations on tables are set on `tabledata`, while for other object types you usually use only `X`.
+
+---
+
+### 4. Permissions inside an AL object (`Permissions` property)
+
+You can also grant required permissions **at object level**, for example in a `codeunit`, `report`, `page`, or `query`. This is done with the `Permissions` property.
+
+Example:
+
+```al
+codeunit 50100 MyPostCodeunit
+{
+    Permissions = tabledata "Sales Header" = RM,
+                  tabledata "Sales Line" = RM;
+
+    procedure RunSomething()
+    var
+        SalesHeader: Record "Sales Header";
+    begin
+        SalesHeader.FindFirst();
+        SalesHeader.Modify();
+    end;
+}
+```
+
+### What does this do?
+
+When the user runs this object, the code can execute with the additional permissions defined on the object. This is a typical way to allow an operation even if the user does not directly have all required table permissions.
+
+This is exactly the topic of “**permission to specific tables inside an object**”.
+
+---
+
+### 5. Combining permission sets
+
+In modern AL, you can compose one permission set from other permission sets by using:
+
+* `IncludedPermissionSets`
+* `ExcludedPermissionSets`
+
+Example:
+
+```al
+permissionset 50101 SalesRead
+{
+    Assignable = true;
+    Permissions = tabledata Customer = R;
+}
+
+permissionset 50102 SalesPost
+{
+    Assignable = true;
+    IncludedPermissionSets = SalesRead;
+
+    Permissions =
+        codeunit "Sales-Post" = X,
+        tabledata "Sales Header" = RM,
+        tabledata "Sales Line" = RM;
+}
+```
+
+### How to understand this
+
+* `IncludedPermissionSets` = include other sets
+* `ExcludedPermissionSets` = subtract selected sets from the composition
+
+This is useful when you want to:
+
+* build small reusable roles
+* avoid duplicating definitions
+* separate base read-only access from posting / setup / admin access
+
+---
+
+### 6. Permission Set Extension
+
+You can extend an existing permission set:
+
+```al
+permissionsetextension 50100 MyPermExt extends "D365 BASIC"
+{
+    Permissions =
+        tabledata "My Custom Table" = RIMD,
+        page "My Custom Page" = X;
+}
+```
+
+Important:
+
+* the extension **adds** permissions
+* it is not meant for simply removing permissions
+* so extending standard permission sets must be done carefully, because it is easy to unintentionally increase user privileges
+
+---
+
+### 7. Typical developer scenario
+
+You have a custom page + custom codeunit + custom table.
+
+You usually need:
+
+1. a `permissionset` for the end user
+2. the `Permissions` property in an object, if the code must perform operations on tables the user should not access directly
+3. `page = X`, `codeunit = X`
+4. `tabledata My Table = RIMD` wherever data access is required
+
+Example layout:
+
+```al
+table 50100 "My Buffer"
+{
+    DataClassification = CustomerContent;
+}
+
+page 50100 "My Buffer List"
+{
+    PageType = List;
+    SourceTable = "My Buffer";
+}
+
+codeunit 50100 "My Buffer Mgt."
+{
+    Permissions = tabledata "My Buffer" = RIMD;
+
+    procedure CreateEntry()
+    var
+        Buf: Record "My Buffer";
+    begin
+        Buf.Init();
+        Buf.Insert();
+    end;
+}
+
+permissionset 50100 MyBufferUser
+{
+    Assignable = true;
+
+    Permissions =
+        tabledata "My Buffer" = R,
+        page "My Buffer List" = X,
+        codeunit "My Buffer Mgt." = X;
+}
+```
+
+Interpretation:
+
+* the user can read the table
+* the user can run the page and codeunit
+* the actual insert is done by the codeunit, because it has elevated rights through the `Permissions` property
+
+---
+
+### 8. Most important rules and practices
+
+* For table records, use `tabledata`, not `table`.
+* For page/report/codeunit/query/xmlport, you usually grant `X`.
+* `permissionsetextension` only adds permissions.
+* Composition with `IncludedPermissionSets` simplifies role maintenance.
+* Permission set definitions can also be exported from the client into an extension instead of being written manually.
+* Grant the minimum permissions required — especially for posting and setup objects.
+
+---
+
+### 9. Common pitfalls
+
+#### Pitfall 1
+
+`table Customer = RIMD`
+This is wrong thinking. Data operations are defined on `tabledata`.
+
+#### Pitfall 2
+
+Adding `page = X` without `tabledata` permissions
+
+* the page may open, but the user can still get an error when reading or writing data if table permissions are missing
+
+#### Pitfall 3
+
+Overusing the `Permissions` property in codeunits
+
+* it is easy to create “hidden privilege elevation”
+* for the exam and in practice, you must understand that an object may perform actions with broader rights than the user has directly
+
+#### Pitfall 4
+
+Extending a standard permission set
+
+* it works additively
+* it may grant too much access to all users who already have that permission set
+
+---
+
+## Exam summary
+
+Remember:
+
+* `permissionset` = defines a set of permissions
+* `permissionsetextension` = extends an existing set, **additive**
+* `tabledata` = permissions to table records: `RIMD`
+* `page/report/codeunit/query/xmlport/table` = usually `X`
+* `Permissions` property in an object = the object can run with additional rights to specified tables/objects
+* `IncludedPermissionSets` = combine permission sets
+* most common trap: confusing `table` with `tabledata`
+
+### Possible exam questions
+
+* When do you use `tabledata`, and when do you use `table`?
+* What does the `Permissions` property do in a codeunit?
+* Can `permissionsetextension` restrict existing permissions?
+* How do you build one permission set from several smaller sets?
+* Why is `page = X` alone not enough to work with data?
+
+---
+
+## 5. Single-tenant vs Multi-tenant Architecture
+### 1. What single-tenant and multi-tenant mean
+
+Tenant architecture describes how:
+
+* application code is deployed
+* infrastructure is shared or isolated
+* tenant/customer data is separated
+
+This matters in Business Central because the hosting model affects how you design extensions, upgrades, integrations, and support processes.
+
+---
+
+### 2. Single-tenant architecture
+
+In a single-tenant model:
+
+* one customer/tenant is associated with the deployed application environment
+* the environment is dedicated to that tenant
+* customization can be more customer-specific
+* infrastructure assumptions can be more tailored
+
+This is more typical in:
+
+* on-prem deployments
+* highly customer-specific hosting scenarios
+
+How to think about it:
+
+* one tenant gets its own environment
+* there is less pressure to design everything around large-scale shared service constraints
+
+---
+
+### 3. Multi-tenant architecture
+
+In a multi-tenant model:
+
+* multiple tenants share the same application/runtime infrastructure
+* tenant data is isolated
+* the service/platform layer is shared
+
+This is the standard model for:
+
+* Business Central online
+
+So the safest exam answer is:
+
+* Business Central online is multi-tenant
+
+---
+
+### 4. Why this matters for a developer
+
+In a multi-tenant SaaS model, you should not assume:
+
+* direct server customization
+* direct database access patterns outside supported APIs
+* customer-specific infrastructure hacks
+* unsupported changes to the base application
+
+Instead, you should think in terms of:
+
+* extensions
+* events
+* APIs
+* upgrade-safe design
+* telemetry
+
+That is the real practical meaning of the topic.
+
+---
+
+### 5. Practical consequences in Business Central
+
+Multi-tenant architecture pushes you toward:
+
+* **extension-safe customization**
+  because the same service must support many tenants consistently
+
+* **repeatable upgrades**
+  because version transitions happen in a managed cloud service
+
+* **strong isolation**
+  because one tenant must not affect another
+
+* **supported integration patterns**
+  such as API pages, `HttpClient`, OData, and Entra-based authentication
+
+* **supportability via telemetry**
+  because low-level infrastructure access is more limited
+
+---
+
+### 6. Typical developer scenario
+
+Suppose you build an app for Business Central online.
+
+The correct architectural mindset is:
+
+1. the app should install in many different tenants
+2. it should not rely on one customer's infrastructure
+3. it should upgrade cleanly across versions
+4. it should use supported extension patterns only
+
+This is what multi-tenant-safe design means in practice.
+
+---
+
+### 7. Most important rules and practices
+
+* Business Central online is multi-tenant.
+* Prefer extensions over direct modification thinking.
+* Build upgrade-safe and supportable solutions.
+* Do not rely on direct database/server assumptions in SaaS.
+* Use APIs, events, and telemetry as standard extension patterns.
+
+---
+
+### 8. Common pitfalls
+
+#### Pitfall 1
+
+Thinking SaaS is just on-prem hosted somewhere else
+
+* the service model and extension constraints are different
+
+#### Pitfall 2
+
+Assuming direct infrastructure control in Business Central online
+
+* multi-tenant SaaS does not work like that
+
+#### Pitfall 3
+
+Ignoring upgrade and isolation concerns
+
+* these are central requirements of a managed service platform
+
+---
+
+## Exam summary
+
+Remember:
+
+* Single-tenant means one tenant/customer per dedicated environment.
+* Multi-tenant means shared platform/runtime with isolated tenant data.
+* Business Central online uses a multi-tenant model.
+* Multi-tenant architecture pushes developers toward extensions, APIs, events, telemetry, and upgrade-safe design.
+
+### Possible exam questions
+
+* Why does multi-tenant architecture push developers toward extension-safe design?
+* Which deployment model is used by Business Central online?
+* What assumptions that work on-prem are unsafe in SaaS multi-tenant development?
+* Why are upgrade safety and tenant isolation so important in Business Central online?
+* Why is direct infrastructure thinking less relevant in SaaS development?
+
+---
+
+## 6. Telemetry
+### 1. What telemetry is
+
+Telemetry is structured runtime information emitted by the platform or by your extension so that you can understand what is happening in real environments.
+
+Telemetry helps answer questions such as:
+
+* which feature is used most
+* where integrations fail
+* which operations are slow
+* what sequence of actions led to an error
+* how often a specific business process runs
+
+So telemetry is not just “write a message somewhere”. It is **queryable operational data**.
+
+---
+
+### 2. Why telemetry matters in Business Central
+
+In Business Central online, you often do not troubleshoot production problems the same way as in classic on-prem systems.
+
+That makes telemetry very important for:
+
+* production support
+* troubleshooting
+* performance analysis
+* usage analysis
+* proactive monitoring
+
+For a Business Central developer, telemetry is part of building a supportable extension, not an optional add-on.
+
+---
+
+### 3. Main telemetry layers in BC
+
+There are several telemetry layers:
+
+* platform telemetry from Business Central itself
+* extension/publisher telemetry
+* custom telemetry emitted from AL code
+
+The MB-820 focus is usually on:
+
+* custom telemetry
+* how to configure it
+* how to emit it correctly
+
+---
+
+### 4. app.json setting
+
+For extension telemetry, the manifest can include:
+
+* `applicationInsightsConnectionString`
+
+This is the modern `app.json` property to remember.
+
+Older study material may mention older styles of Application Insights configuration, but for current exam-oriented notes the safer answer is:
+
+* `applicationInsightsConnectionString`
+
+---
+
+### 5. `Session.LogMessage`
+
+`Session.LogMessage(...)` is the main AL API for custom telemetry.
+
+You use it to log:
+
+* business milestones
+* integration steps
+* technical diagnostics
+* feature usage signals
+
+This is the method you should think of first when the exam asks how to emit custom telemetry from AL.
+
+---
+
+### 6. Main parameters of `Session.LogMessage`
+
+Important parameters:
+
+* `EventId`
+* `Message`
+* `Verbosity`
+* `DataClassification`
+* `TelemetryScope`
+* dimensions as key/value pairs
+
+Meaning:
+
+* `EventId` = stable technical identifier
+* `Message` = readable text
+* `Verbosity` = noise/severity level
+* `DataClassification` = sensitivity classification
+* `TelemetryScope` = where the event is emitted
+* dimensions = extra filtering/grouping values for KQL
+
+---
+
+### 7. `TelemetryScope`
+
+Important values:
+
+* `ExtensionPublisher`
+* `All`
+
+The practical point is:
+
+* scope affects where the telemetry is emitted and who can analyze it in the relevant telemetry scope
+
+For the exam, the key understanding is:
+
+* `TelemetryScope` is an important behavioral parameter, not just cosmetic metadata
+
+---
+
+### 8. Why `EventId` matters so much
+
+Poor telemetry design often means:
+
+* random event IDs
+* changing IDs between versions
+* free-text messages with no stable structure
+
+That makes KQL queries hard to maintain and compare over time.
+
+A good `EventId` should:
+
+* remain stable
+* identify an event type
+* not be a one-off free-form message
+
+Example strategy:
+
+* `MYEXT-0001` = sync started
+* `MYEXT-0002` = sync succeeded
+* `MYEXT-0003` = sync failed
+
+---
+
+### 9. Data classification and privacy
+
+Telemetry can become a security or privacy problem if designed badly.
+
+Bad practice:
+
+* logging secrets
+* logging access tokens
+* logging full payloads unnecessarily
+* logging personal/customer data carelessly
+
+That is why `DataClassification` matters. Telemetry design must balance:
+
+* supportability
+* usefulness
+* privacy awareness
+
+---
+
+### 10. Typical developer scenario
+
+Suppose your extension synchronizes customers to an external CRM.
+
+Useful telemetry can log:
+
+1. sync started
+2. sync completed
+3. sync failed
+4. target system
+5. customer number or business key if appropriate
+6. status code in failure cases
+
+Example:
+
+```al
+Session.LogMessage(
+  'MYEXT-0001',
+  'Customer sync completed',
+  Verbosity::Normal,
+  DataClassification::SystemMetadata,
+  TelemetryScope::ExtensionPublisher,
+  'CustomerNo', Customer."No.");
+```
+
+Interpretation:
+
+* the event has a stable ID
+* it contains readable text
+* it also contains a filterable dimension
+
+---
+
+### 11. Most important rules and practices
+
+* Use `Session.LogMessage` for custom telemetry.
+* Keep event IDs stable across versions.
+* Log at meaningful business or technical boundaries.
+* Add dimensions that help in KQL.
+* Do not log secrets or tokens.
+* Use telemetry to improve supportability, not to replace business logic.
+
+---
+
+### 12. Common pitfalls
+
+#### Pitfall 1
+
+Using inconsistent or random event IDs
+
+* telemetry becomes hard to query and compare
+
+#### Pitfall 2
+
+Logging sensitive information carelessly
+
+* this creates privacy and security risk
+
+#### Pitfall 3
+
+Emitting only free-text messages without useful dimensions
+
+* KQL analysis becomes weaker
+
+#### Pitfall 4
+
+Treating telemetry as optional in integration-heavy extensions
+
+* in real support scenarios, telemetry is often one of the main diagnostic tools
+
+---
+
+## Exam summary
+
+Remember:
+
+* Telemetry is structured runtime information for diagnostics, usage analysis, and support.
+* `Session.LogMessage` is the key AL API for custom telemetry.
+* `applicationInsightsConnectionString` in `app.json` enables publisher telemetry scenarios.
+* `EventId`, `Verbosity`, `DataClassification`, `TelemetryScope`, and dimensions all matter.
+* Stable event IDs and privacy-aware logging are essential.
+
+### Possible exam questions
+
+* What is the purpose of `Session.LogMessage` in AL?
+* What does `applicationInsightsConnectionString` enable in `app.json`?
+* Why should `EventId` values be stable across versions?
+* What does `TelemetryScope` control?
+* Why is `DataClassification` important in telemetry design?
+
+---
+
+## 7. Upgrade Codeunit
+### 1. What an upgrade codeunit is
+
+An upgrade codeunit is a codeunit with:
+
+```al
+Subtype = Upgrade;
+```
+
+It is used when a new version of an extension changes schema or data and tenant data must be migrated safely to the new model.
+
+In other words:
+
+* publishing a new app version is not enough if the data itself must also change
+
+---
+
+### 2. Why upgrade codeunits exist
+
+You need upgrade logic when:
+
+* fields are replaced or moved
+* tables are restructured
+* old values must be transformed
+* setup data changes shape
+* a new version expects different data semantics
+
+Without upgrade logic, the extension might publish, but the tenant data may still not match what the new version expects.
+
+---
+
+### 3. Important triggers
+
+You should know these trigger families:
+
+* `OnCheckPreconditionsPerCompany`
+* `OnUpgradePerCompany`
+* `OnValidateUpgradePerCompany`
+* database-level variants such as `OnUpgradePerDatabase`
+
+The exam may test both:
+
+* trigger names
+* what role each trigger plays
+
+---
+
+### 4. Meaning of the triggers
+
+#### `OnCheckPreconditions...`
+
+Verify whether the upgrade is allowed to proceed.
+
+Examples:
+
+* required source data exists
+* the current data state is compatible with the upgrade path
+
+#### `OnUpgrade...`
+
+Perform the actual migration.
+
+Examples:
+
+* copy values
+* create replacement records
+* transform old formats into new ones
+
+#### `OnValidateUpgrade...`
+
+Check whether the migration result is correct.
+
+Examples:
+
+* required new records exist
+* migrated values are valid
+* counts and relationships match expectations
+
+---
+
+### 5. Per-company vs per-database
+
+This distinction matters a lot.
+
+#### Per-company
+
+Use for data that exists in company context.
+
+Examples:
+
+* setup per company
+* customer/vendor/document data
+
+#### Per-database
+
+Use for logic that should run once for the whole database.
+
+Examples:
+
+* app-wide checks
+* one-time migration coordination
+* cross-company assumptions
+
+So not all upgrade code belongs in company scope.
+
+---
+
+### 6. `ModuleInfo`
+
+`ModuleInfo` provides runtime metadata about the app/module in the tenant context.
+
+Important values:
+
+* `AppVersion`
+* `DataVersion`
+
+This is one of the most exam-relevant parts of the upgrade topic.
+
+---
+
+### 7. `DataVersion` vs `AppVersion`
+
+This is a classic distinction.
+
+#### `AppVersion`
+
+* the package version currently being installed or upgraded to
+
+#### `DataVersion`
+
+* the version of the app data that was last successfully installed or upgraded to
+
+Important consequence:
+
+* `DataVersion` does **not** come from `app.json`
+* it is read from `ModuleInfo`
+
+---
+
+### 8. `ModuleDependencyInfo`
+
+`ModuleDependencyInfo` is useful when the upgrade path depends on installed dependencies.
+
+Typical scenarios:
+
+* checking whether another app is installed
+* checking dependency versions
+* choosing a migration path based on dependency state
+
+So it is app/module metadata, not business data.
+
+---
+
+### 9. `SessionInformation`
+
+`SessionInformation` is useful for runtime/session diagnostics during upgrade execution.
+
+It can support:
+
+* diagnostics
+* performance observation
+* troubleshooting
+
+It is supportive metadata, not the actual migration mechanism.
+
+---
+
+### 10. Typical developer scenario
+
+Suppose version 1 stores setup in one field, and version 2 replaces it with:
+
+* a new setup table
+* a new enum
+* new validation logic
+
+A proper upgrade path can be:
+
+1. check whether the old field has valid data
+2. create the new setup record
+3. transform and copy the old value
+4. validate the migrated result
+
+That is exactly what an upgrade codeunit is for.
+
+---
+
+### 11. Most important rules and practices
+
+* Use `Subtype = Upgrade` for migration code.
+* Separate precondition, migration, and validation logic.
+* Keep trigger bodies thin and call helper procedures.
+* Guard `Get` and `Find` calls carefully.
+* Avoid risky external dependencies during upgrade.
+* Use `ModuleInfo` and dependency metadata deliberately.
+
+---
+
+### 12. Common pitfalls
+
+#### Pitfall 1
+
+Thinking a normal publish is enough after a schema/data change
+
+* the app can publish while tenant data still needs migration
+
+#### Pitfall 2
+
+Confusing `AppVersion` with `DataVersion`
+
+* they are related but not identical
+
+#### Pitfall 3
+
+Putting too much logic directly in upgrade triggers
+
+* that makes upgrades harder to test and maintain
+
+#### Pitfall 4
+
+Skipping validation after migration
+
+* data may move, but still end up incorrect logically
+
+---
+
+## Exam summary
+
+Remember:
+
+* Upgrade codeunits handle schema/data transitions between app versions.
+* `Subtype = Upgrade` is required.
+* `OnCheckPreconditions`, `OnUpgrade`, and `OnValidateUpgrade` have distinct roles.
+* Some upgrade logic runs per company and some per database.
+* `DataVersion` comes from `ModuleInfo`, not `app.json`.
+* `ModuleDependencyInfo` helps with dependency-aware upgrade logic.
+
+### Possible exam questions
+
+* What is the purpose of a codeunit with `Subtype = Upgrade`?
+* What is the difference between `AppVersion` and `DataVersion`?
+* What is the purpose of `OnCheckPreconditions`, `OnUpgrade`, and `OnValidateUpgrade` triggers?
+* When should logic run per company versus per database?
+* Why is `ModuleInfo` important in upgrade code?
+
+---
+
+## 8. DataTransfer Object
+### 1. What `DataTransfer` is
+
+`DataTransfer` is an AL data type used for high-performance bulk data movement between tables.
+
+The key idea is:
+
+* instead of iterating through records one by one in AL
+* you define a transfer between source and destination tables
+
+That makes it especially useful in migration scenarios.
+
+---
+
+### 2. Why it matters
+
+A normal migration loop often uses:
+
+* `FindSet`
+* `repeat ... until`
+* `Insert`
+* `Modify`
+
+That works, but for larger data sets it can be slower and more verbose than a bulk-oriented transfer.
+
+`DataTransfer` exists when:
+
+* the mapping is simple
+* the operation is structural
+* performance matters
+
+---
+
+### 3. Typical scenarios
+
+Typical use cases:
+
+* moving rows from an old table to a new table
+* copying obsolete field values into replacement fields
+* setting constant values during migration
+* install/upgrade data reshaping
+
+So the main association is:
+
+* migration and upgrade work
+
+---
+
+### 4. Main methods
+
+Important methods:
+
+* `SetTables`
+* `AddFieldValue`
+* `AddConstantValue`
+* `AddSourceFilter`
+* `AddJoin`
+* `CopyRows`
+* `CopyFields`
+
+You should know both the method names and their role.
+
+---
+
+### 5. What the methods do
+
+#### `SetTables`
+
+Defines source and destination tables.
+
+#### `AddFieldValue`
+
+Maps a source field to a destination field.
+
+#### `AddConstantValue`
+
+Sets a fixed value on a destination field for transferred rows.
+
+#### `AddSourceFilter`
+
+Filters the source rows before the transfer.
+
+#### `AddJoin`
+
+Defines how source and destination rows should be matched.
+
+#### `CopyRows`
+
+Copies or inserts rows into the destination.
+
+#### `CopyFields`
+
+Copies fields into already matching rows.
+
+---
+
+### 6. `CopyRows` vs `CopyFields`
+
+This is a useful exam distinction.
+
+#### `CopyRows`
+
+Use when:
+
+* destination rows need to be created
+
+#### `CopyFields`
+
+Use when:
+
+* destination rows already exist
+* only field values should be copied into them
+
+So:
+
+* `CopyRows` = create/copy rows
+* `CopyFields` = copy fields into existing rows
+
+---
+
+### 7. When to use it
+
+Use `DataTransfer` when:
+
+* mapping is straightforward
+* performance matters
+* business validation per row is limited
+
+Avoid it when:
+
+* each row requires complex procedural logic
+* standard validations must run in a very specific way
+* the migration is not mostly a structural transfer problem
+
+In that case, a classic AL loop may still be better.
+
+---
+
+### 8. Typical developer scenario
+
+Suppose version 1 uses an old staging table, and version 2 introduces a new destination table.
+
+You need to:
+
+1. move key and name values
+2. set a `Migrated = true` flag
+3. transfer only rows that are not blocked
+
+That is a strong `DataTransfer` scenario.
+
+Example:
+
+```al
+local procedure CopyRows()
+var
+  DT: DataTransfer;
+  Src: Record Source;
+  Dest: Record Destination;
+begin
+  DT.SetTables(Database::Source, Database::Destination);
+  DT.AddFieldValue(Src.FieldNo("PK"), Dest.FieldNo("PK"));
+  DT.AddFieldValue(Src.FieldNo("Name"), Dest.FieldNo("Name"));
+  DT.AddConstantValue(true, Dest.FieldNo("Migrated"));
+  DT.AddSourceFilter(Src.FieldNo(Blocked), '=%1', false);
+  DT.CopyRows();
+end;
+```
+
+Interpretation:
+
+* fields are mapped structurally
+* a constant value is assigned during the transfer
+* the source set is filtered first
+
+---
+
+### 9. Most important rules and practices
+
+* Use `DataTransfer` mainly in install/upgrade/migration logic.
+* Prefer it when mapping is simple and data volume may be large.
+* Use `CopyRows` when destination rows must be inserted.
+* Use `CopyFields` when destination rows already exist.
+* Do not assume it replaces all procedural migration patterns.
+
+---
+
+### 10. Common pitfalls
+
+#### Pitfall 1
+
+Trying to use `DataTransfer` for highly complex business logic
+
+* it is mainly for structural, bulk-oriented transfer
+
+#### Pitfall 2
+
+Confusing `CopyRows` with `CopyFields`
+
+* one creates rows
+* the other copies into existing matched rows
+
+#### Pitfall 3
+
+Assuming a bulk transfer automatically behaves like row-by-row validated business processing
+
+* transfer logic and business validation are not the same concern
+
+---
+
+## Exam summary
+
+Remember:
+
+* `DataTransfer` is for high-performance bulk migration logic.
+* It is mainly associated with install/upgrade/migration scenarios.
+* Important methods include `SetTables`, `AddFieldValue`, `AddConstantValue`, `AddSourceFilter`, `AddJoin`, `CopyRows`, and `CopyFields`.
+* `CopyRows` inserts/copies rows; `CopyFields` copies values into existing matched rows.
+* It is much faster than record-by-record loops when the mapping is simple.
+
+### Possible exam questions
+
+* When is `DataTransfer` a better choice than looping through records in AL?
+* What is the difference between `CopyRows` and `CopyFields`?
+* Why is `DataTransfer` associated mainly with migration scenarios?
+* What does `AddConstantValue` do?
+* When should you avoid `DataTransfer` and use procedural AL instead?
+
+---
+
+## 9. Debugging Types
+### 1. Main debugging modes
+
+Business Central debugging includes several distinct workflows:
+
+* standard debugging
+* attach debugging
+* snapshot debugging
+
+These are not just different names for the same thing. They are different ways of observing and reproducing execution.
+
+---
+
+### 2. Standard debugging
+
+This is the most common workflow in VS Code:
+
+1. publish the extension
+2. start a debug session
+3. trigger the code path
+4. hit breakpoints
+
+This is best for:
+
+* normal development
+* sandbox troubleshooting
+* direct developer testing
+
+---
+
+### 3. Attach debugging
+
+Attach debugging means:
+
+* you connect to a session that is already running
+
+This is useful when:
+
+* the business scenario starts in the BC client
+* a user performs the steps manually
+* the exact path is easier to debug by joining the live session
+
+So attach debugging is about joining the process, not starting it yourself.
+
+---
+
+### 4. Snapshot debugging
+
+Snapshot debugging is different from interactive debugging.
+
+The main idea:
+
+* execution is recorded on the server
+* the snapshot is analyzed later
+* it is useful when live breakpoints are not practical
+
+Typical use cases:
+
+* production-like troubleshooting
+* hard-to-reproduce issues
+* scenarios where interactive debugging is not appropriate
+
+So snapshot debugging is more of a **record-and-inspect** workflow.
+
+---
+
+### 5. `launch.json` vs `app.json`
+
+This distinction is one of the easiest exam traps.
+
+#### `.vscode/launch.json`
+
+Controls:
+
+* debug session startup
+* environment/server/tenant
+* authentication
+* attach/snapshot settings
+
+#### `app.json`
+
+Controls:
+
+* extension manifest metadata
+* source/debug exposure policy
+
+So:
+
+* `launch.json` = how the debug session starts
+* `app.json` = what the extension allows in terms of exposure/debug policy
+
+---
+
+### 6. `resourceExposurePolicy`
+
+Modern source/debug exposure is controlled through:
+
+* `resourceExposurePolicy`
+
+Important flags:
+
+* `allowDebugging`
+* `allowDownloadingSource`
+* `includeSourceInSymbolFile`
+* `applyToDevExtension`
+
+This is the modern concept you should know instead of relying only on old `ShowMyCode` references.
+
+---
+
+### 7. What the flags mean
+
+#### `allowDebugging`
+
+Dependent apps can debug into your extension.
+
+#### `allowDownloadingSource`
+
+Source can be downloaded where the policy allows it.
+
+#### `includeSourceInSymbolFile`
+
+Source is included in the symbol file.
+
+#### `applyToDevExtension`
+
+The same policy is also applied to dev extensions.
+
+---
+
+### 8. `ShowMyCode`
+
+`ShowMyCode` is legacy terminology.
+
+You should still recognize it because older materials may use it, but the safer current exam answer is:
+
+* `resourceExposurePolicy`
+
+---
+
+### 9. Typical developer scenario
+
+Suppose an issue only occurs when a user launches a process from the Business Central client.
+
+A practical choice may be:
+
+* attach debugging
+
+If the issue happens in a production-like scenario where interactive breakpoints are not suitable:
+
+* snapshot debugging may be the better option
+
+This is the kind of practical distinction MB-820 expects you to understand.
+
+---
+
+### 10. Most important rules and practices
+
+* Use standard debugging for normal development work.
+* Use attach debugging when the session already exists.
+* Use snapshot debugging for difficult or production-like scenarios.
+* Keep `launch.json` and `app.json` conceptually separate.
+* Use `resourceExposurePolicy` as the current source/debug exposure model.
+
+---
+
+### 11. Common pitfalls
+
+#### Pitfall 1
+
+Thinking all debugging settings live in `launch.json`
+
+* exposure policy lives in `app.json`
+
+#### Pitfall 2
+
+Confusing `allowDebugging` with a launch-profile option
+
+* it is an app manifest exposure flag
+
+#### Pitfall 3
+
+Treating snapshot debugging as just another name for attach debugging
+
+* it is a different workflow
+
+#### Pitfall 4
+
+Using `ShowMyCode` as if it were still the main current concept
+
+* modern wording is `resourceExposurePolicy`
+
+---
+
+## Exam summary
+
+Remember:
+
+* Main debugging modes include standard debugging, attach debugging, and snapshot debugging.
+* `launch.json` controls how a debug session starts.
+* `app.json` controls extension-level source/debug exposure policy.
+* `resourceExposurePolicy` is the modern source/debug exposure model.
+* `allowDebugging` belongs to `resourceExposurePolicy`.
+* `ShowMyCode` is legacy terminology.
+
+### Possible exam questions
+
+* What is the difference between `launch.json` and `app.json` in debugging scenarios?
+* What does `allowDebugging` control in `resourceExposurePolicy`?
+* When would snapshot debugging be preferable to normal debugging?
+* Why is attach debugging useful in user-driven flows?
+* Why is `ShowMyCode` considered legacy knowledge?
+
+---
+
+## 10. Removing Fields and Global Procedures
+### 1. Why this topic matters
+
+Published extensions expose contracts. Removing fields or public procedures too quickly can break:
+
+* tenant data
+* upgrade paths
+* dependent extensions
+* compilation
+* runtime behavior
+
+So this is not just a code cleanup problem. It is a compatibility and versioning problem.
+
+---
+
+### 2. Safe lifecycle
+
+The normal safe lifecycle is:
+
+1. mark as obsolete
+2. introduce a replacement if needed
+3. migrate data or callers
+4. move to removed state
+5. physically delete later
+
+This is the same idea as deprecating an API in other platforms:
+
+* warn first
+* move consumers
+* remove later
+
+---
+
+### 3. Obsolete properties
+
+Important properties:
+
+* `ObsoleteState`
+* `ObsoleteReason`
+* `ObsoleteTag`
+
+States to remember:
+
+* `Pending`
+* `Removed`
+
+---
+
+### 4. Meaning of states
+
+#### `Pending`
+
+* the member is still usable
+* the compiler raises a warning
+* consumers are told to move away from it
+
+#### `Removed`
+
+* usage is blocked
+* the member is treated as unavailable
+
+This distinction is a classic exam check.
+
+---
+
+### 5. Removing a field
+
+Removing a field means more than deleting AL code.
+
+You must think about:
+
+* existing tenant data
+* upgrade migration
+* page/report bindings
+* code references
+* dependent extensions
+* integrations
+
+Safe pattern:
+
+1. mark the field obsolete
+2. create a replacement field/table if needed
+3. migrate the old data
+4. let consumers move
+5. remove later
+
+If you skip the migration part, the new version may compile while the tenant data becomes inconsistent.
+
+---
+
+### 6. Removing a global procedure
+
+A global procedure may be used by:
+
+* your own app
+* tests
+* dependent extensions
+
+That means it can effectively be part of your public API surface.
+
+Deleting it too early can:
+
+* break dependent apps at compile time
+* break behavior at runtime
+
+So global procedures must be treated as versioned contract surface.
+
+---
+
+### 7. Why `internal` matters
+
+If a procedure is not intended for external use, prefer:
+
+* `internal`
+
+from the start.
+
+Why:
+
+* fewer external dependencies form
+* future refactoring is safer
+* public surface stays smaller
+
+This is not just style. It is a practical compatibility strategy.
+
+---
+
+### 8. Typical developer scenario
+
+Suppose you published:
+
+* a field `Legacy Status`
+* a global procedure `CreateLegacyBuffer()`
+
+Later, you redesign the feature.
+
+Safe approach:
+
+1. mark both obsolete
+2. introduce the replacement field/procedure
+3. migrate old data
+4. move callers to the new procedure
+5. remove only in a later version
+
+That is what “safe deprecation” looks like in Business Central extension development.
+
+---
+
+### 9. Most important rules and practices
+
+* Deprecate before deleting.
+* Use `Pending` before `Removed`.
+* Migrate data before deleting fields physically.
+* Treat global procedures as possible public contract surface.
+* Use `internal` where external use is not intended.
+
+---
+
+### 10. Common pitfalls
+
+#### Pitfall 1
+
+Deleting a field immediately after deciding it is obsolete
+
+* existing tenant data may still depend on it
+
+#### Pitfall 2
+
+Assuming a global procedure is “private enough” even though it is externally accessible
+
+* dependent apps may already use it
+
+#### Pitfall 3
+
+Confusing `Pending` with actual removal
+
+* `Pending` only warns
+
+#### Pitfall 4
+
+Skipping migration and only changing source code
+
+* the app may compile while tenant data becomes inconsistent
+
+---
+
+## Exam summary
+
+Remember:
+
+* Published fields and global procedures can become part of your extension contract.
+* Use `ObsoleteState`, `ObsoleteReason`, and `ObsoleteTag`.
+* `Pending` warns; `Removed` blocks use.
+* Deprecation should happen before physical deletion.
+* Data should be migrated before old fields are removed.
+* `internal` reduces future breaking-change risk.
+
+### Possible exam questions
+
+* Why should fields and public procedures be deprecated before they are physically deleted?
+* What is the difference between `ObsoleteState = Pending` and `Removed`?
+* Why is `internal` useful when designing future-safe APIs?
+* What risks appear if a field is deleted before its data is migrated?
+* Why can removing a global procedure break another extension?
+
+---
+
+## 11. When Can an Extension Be Uninstalled in Production Cloud After Upgrade
+
+### 1. Core idea
+Upgrade and uninstall are different lifecycle actions.
+
+Upgrade:
+- replaces one version with another
+- preserves app identity
+- is the normal way to deploy a new version
+
+Uninstall:
+- removes the extension from the environment
+- is a separate admin action
+- may have data implications
+
+### 2. Practical production answer
+In normal production-cloud scenarios, you do not uninstall the old version first just to apply a newer version. You upgrade the extension.
+
+### 3. When uninstall becomes relevant
+- the extension is no longer needed
+- functionality is being replaced by another app
+- you are decommissioning a solution
+- you are preparing a migration away from the app
+
+### 4. Constraints
+Uninstall is blocked or risky when:
+- another installed extension depends on the app
+- data migration away from the app is incomplete
+- business processes still rely on it
+
+### 5. Why the topic is tricky
+The real issue is usually not whether uninstall is technically possible, but:
+- what happens to the data
+- what happens to dependencies
+- whether reinstall/upgrade paths remain valid
+
+### 6. Practical rule
+Validate uninstall behavior in a sandbox or copied environment before doing it in production.
+
+### 7. Clarify
+If this topic was intended to mean “after moving tables/fields from one extension to another, when can the old app be removed”, that requires a more specific migration-sequencing answer.
+
+---
+
+### 8. What uninstall means in practice
+
+From a developer perspective, uninstall is not just “remove the app package”.
+
+You must think about:
+
+* app dependencies
+* data owned by the extension
+* replacement/migration path
+* effect on other extensions and integrations
+
+So the real question is often:
+
+* “Can the business safely live without this app now?”
+
+not just:
+
+* “Can the admin technically click Uninstall?”
+
+---
+
+### 9. Typical developer scenario
+
+Suppose app A is replaced by app B after a data migration.
+
+A safe sequence is usually:
+
+1. install/upgrade app B
+2. migrate data away from app A if needed
+3. validate that no dependent extension still requires app A
+4. test uninstall in sandbox
+5. uninstall app A in production only after validation
+
+This is why uninstall questions are often really migration-sequencing questions.
+
+---
+
+### 10. Most important rules and practices
+
+* Upgrade and uninstall are different lifecycle actions.
+* In a normal version change, you upgrade the app instead of uninstalling the old version first.
+* Check dependencies before uninstall.
+* Treat data impact as the main risk.
+* Validate uninstall behavior in sandbox first.
+
+---
+
+### 11. Common pitfalls
+
+#### Pitfall 1
+
+Assuming uninstall is part of a normal version upgrade
+
+* usually it is not
+
+#### Pitfall 2
+
+Ignoring dependent extensions
+
+* dependency chains can block uninstall or break the solution after uninstall
+
+#### Pitfall 3
+
+Focusing only on the package and forgetting the data
+
+* data continuity is often the real challenge
+
+
+## Exam summary
+
+Remember:
+
+* Upgrade and uninstall are different actions.
+* In a normal upgrade, you upgrade the app; you do not uninstall the old version first.
+* Dependency and data impact are the main blockers for uninstall.
+* Uninstall should be validated in sandbox before production.
+
+### Possible exam questions
+
+* Why is uninstall a different action from upgrade?
+* What kinds of dependencies can block uninstalling an extension?
+* Why should uninstall behavior be tested in sandbox first?
+* Why is uninstall usually more of a data/dependency question than a packaging question?
+
+---
+
+## 12. Platform and Runtime in app.json
+
+### 1. Why these values matter
+Three manifest values are easy to confuse:
+- `platform`
+- `application`
+- `runtime`
+
+They are related, but not identical.
+
+### 2. `platform`
+This represents minimum platform/system compatibility.
+
+### 3. `application`
+This represents the minimum Base Application version your extension depends on.
+
+### 4. `runtime`
+This represents the AL runtime/language feature level used by the project.
+
+### 5. Key distinction
+`runtime` is not the same as `application`.
+
+- `application` = base app compatibility
+- `runtime` = AL/runtime feature compatibility
+
+### 6. Why this matters
+A newer runtime can unlock newer AL features, but it can also make the app incompatible with older Business Central versions.
+
+---
+
+### 7. How to think about these values together
+
+These three values describe different compatibility layers:
+
+* `platform` = system/platform layer
+* `application` = base application layer
+* `runtime` = AL language/runtime layer
+
+So when the exam asks about compatibility, the key is to identify **which layer** is being discussed.
+
+---
+
+### 8. Typical developer scenario
+
+Suppose your extension uses a newer AL feature introduced in a newer runtime.
+
+Then:
+
+* you may need to raise `runtime`
+
+But if you raise `runtime`, then:
+
+* older Business Central versions may no longer support the app
+
+That is why runtime choice is both a feature decision and a compatibility decision.
+
+---
+
+### 9. Most important rules and practices
+
+* Do not confuse `application` with `runtime`.
+* Use `runtime` to think about AL feature compatibility.
+* Use `application` to think about dependency on the Base Application.
+* Use `platform` to think about platform/system compatibility.
+* Raising compatibility requirements can reduce the range of target environments.
+
+---
+
+### 10. Common pitfalls
+
+#### Pitfall 1
+
+Treating `runtime` as if it were the same as application version
+
+* it is not
+
+#### Pitfall 2
+
+Changing `runtime` without understanding target environment compatibility
+
+* newer runtime can exclude older BC targets
+
+#### Pitfall 3
+
+Thinking all version-like fields in `app.json` mean the same thing
+
+* they operate at different levels
+
+
+## Exam summary
+
+Remember:
+
+* `platform` = system/platform compatibility.
+* `application` = base app compatibility.
+* `runtime` = AL runtime feature level.
+* `runtime` controls AL feature compatibility, not base app dependency directly.
+
+### Possible exam questions
+
+* What is the difference between `platform`, `application`, and `runtime`?
+* Which manifest property controls AL language/runtime feature compatibility?
+* Why can increasing `runtime` affect which BC versions the app supports?
+* Why is `application` not the same thing as `runtime`?
+
+---
+
+## 13. Connect App vs Add-on App
+
+### 1. Why this topic exists
+This topic is usually about AppSource/app classification, not AL syntax.
+
+### 2. Add-on app
+An add-on app primarily extends Business Central itself.
+
+Typical signs:
+- significant functionality inside BC
+- pages, tables, setup, posting, logic
+- BC is a main working application for the user
+
+### 3. Connect app
+A connect app usually centers on an external service and connects BC to it.
+
+Typical signs:
+- most business value lives outside BC
+- BC acts mainly as an integration point
+- the app depends heavily on an external platform/service
+
+### 4. Why it matters
+This classification affects:
+- AppSource expectations
+- positioning of the solution
+- support/readiness assumptions
+
+### 5. Practical rule of thumb
+If the solution mainly adds BC business functionality, it is probably an add-on app.
+
+If the solution mainly connects BC with an external platform, it may be a connect app.
+
+### 6. Clarify
+If by this topic you meant Microsoft Entra application registration, then that is a different topic and should be separated.
+
+---
+
+### 7. How to recognize the difference in practice
+
+Ask yourself:
+
+* where does most of the business value live?
+* where does the user spend most of their time?
+* is BC the main application, or mainly an integration endpoint?
+
+If BC is the main application and the extension adds real BC functionality:
+
+* that points toward an add-on app
+
+If BC mainly exchanges data with an external platform where the main value lives:
+
+* that points toward a connect app
+
+---
+
+### 8. Why the distinction matters for publishers
+
+This topic matters because app classification influences:
+
+* AppSource positioning
+* expectations around functionality and readiness
+* support assumptions
+* how the solution is described to customers
+
+So this is not mainly an AL syntax topic. It is a product/readiness topic.
+
+---
+
+### 9. Typical developer scenario
+
+Example 1:
+
+* a warehouse extension that adds pages, setup, posting logic, and BC workflows
+
+This is typically:
+
+* add-on app
+
+Example 2:
+
+* an app that mainly connects BC to an external e-commerce or payroll platform
+
+This is typically:
+
+* connect app
+
+---
+
+### 10. Most important rules and practices
+
+* Think of this topic as AppSource/product classification.
+* Identify where the main business value lives.
+* If BC is the main working application, think add-on app.
+* If BC mainly integrates with an external service, think connect app.
+
+---
+
+### 11. Common pitfalls
+
+#### Pitfall 1
+
+Treating this as an AL syntax topic
+
+* it is mainly a classification/readiness topic
+
+#### Pitfall 2
+
+Assuming every app with an external integration is automatically a connect app
+
+* many add-on apps also integrate with other systems
+
+#### Pitfall 3
+
+Ignoring where the main business process actually lives
+
+* that is usually the best clue
+
+
+## Exam summary
+
+Remember:
+
+* Add-on app = BC-centered functionality.
+* Connect app = external-service-centered integration app.
+* The distinction is mainly about product/readiness classification, not AL syntax.
+
+### Possible exam questions
+
+* What is the practical difference between a connect app and an add-on app?
+* Why does this distinction matter in AppSource scenarios?
+* How can you tell whether the main value of the solution lives in BC or outside BC?
+* Why is this topic more about product classification than coding syntax?
+
+---
+
+## 14. Test Codeunit
+
+### 1. What it is
+A test codeunit is a codeunit with:
+```al
+Subtype = Test;
+```
+
+Test procedures are marked with:
+```al
+[Test]
+```
+
+### 2. Why BC tests are special
+BC tests often validate more than pure “unit” logic. They can cover:
+- posting logic
+- setup and validation behavior
+- page interactions
+- errors and confirmations
+- integration-related behavior
+
+### 3. `TestIsolation`
+`TestIsolation` controls rollback behavior between tests.
+
+Values:
+- `Disabled`
+- `Codeunit`
+- `Function`
+
+Meaning:
+- `Disabled`: no automatic rollback
+- `Codeunit`: rollback after the codeunit scope
+- `Function`: rollback after each test function
+
+### 4. Transaction model
+You should also know:
+- `TransactionModel::AutoRollback`
+- `TransactionModel::AutoCommit`
+- `TransactionModel::None`
+
+These affect how the test runs in transaction terms.
+
+### 5. `CommitBehavior`
+`CommitBehavior` controls explicit `COMMIT` usage inside scope. It helps keep tests deterministic.
+
+Important nuance:
+- it affects explicit `COMMIT`
+- it does not affect implicit commits done by `Codeunit.Run`
+
+### 6. `ErrorBehavior`
+`ErrorBehavior::Collect` allows collectible errors to be gathered instead of stopping at the first error.
+
+### 7. Page testing
+Common page test operations:
+- `Enabled()`
+- `Visible()`
+- `Invoke()`
+- `Trap()`
+
+Meaning:
+- `Enabled()`: is a control/action enabled
+- `Visible()`: is it visible
+- `Invoke()`: trigger action/control behavior
+- `Trap()`: capture the next page opening in a controlled UI test flow
+
+### 8. Handler methods
+Common handlers:
+- `MessageHandler`
+- `ConfirmHandler`
+- `PageHandler`
+- `ModalPageHandler`
+- `ReportHandler`
+
+Why they matter:
+- automated tests must not wait for real user interaction
+
+### 9. Good practices
+- make tests independent
+- set up data explicitly
+- avoid hidden cross-test dependencies
+- prefer deterministic test data
+
+---
+
+### 10. Why BC test code is different from basic unit tests
+
+In many languages, unit tests mainly target isolated classes/functions.
+
+In Business Central, tests often validate:
+
+* posting logic
+* page behavior
+* setup rules
+* document lifecycle behavior
+* confirmations/messages/errors
+
+So AL testing is often a mix of:
+
+* unit-like logic testing
+* application behavior testing
+* workflow and UI-assisted testing
+
+That is why concepts like test pages and handler methods are so important.
+
+---
+
+### 11. `TestIsolation` vs transaction model
+
+These two ideas are related, but not identical.
+
+#### `TestIsolation`
+
+Controls rollback scope between tests.
+
+It answers:
+
+* when should test data be rolled back?
+
+#### `TransactionModel`
+
+Controls transactional behavior of the test execution itself.
+
+It answers:
+
+* how should the test operate in transaction terms?
+
+So:
+
+* `TestIsolation` is about isolation between tests
+* `TransactionModel` is about transaction behavior during test execution
+
+---
+
+### 12. Why `CommitBehavior` matters
+
+Tests can become unstable when application code performs explicit `COMMIT` unexpectedly.
+
+`CommitBehavior` helps control that.
+
+Very important nuance:
+
+* it affects explicit `COMMIT`
+* it does **not** affect implicit commits performed by `Codeunit.Run`
+
+That nuance is exactly the kind of detail MB-820 likes to test.
+
+---
+
+### 13. Why handler methods matter so much
+
+Automated tests must run without a human clicking dialogs.
+
+That is why handler methods exist.
+
+They let tests intercept things like:
+
+* message dialogs
+* confirms
+* modal pages
+* reports
+
+Without handlers, many realistic Business Central tests would block and fail to run unattended.
+
+---
+
+### 14. Typical developer scenario
+
+Suppose you test a posting process that:
+
+* opens a confirmation
+* writes to several tables
+* opens a page after completion
+
+A realistic test may need:
+
+1. a test codeunit with `[Test]`
+2. deterministic setup data
+3. `ConfirmHandler` for the confirmation
+4. page test operations such as `Trap()` or `Invoke()`
+5. isolation so the data is rolled back afterward
+
+This is much closer to real BC testing than a tiny “assert one method result” example.
+
+---
+
+### 15. Most important rules and practices
+
+* Make tests independent from each other.
+* Control rollback and transaction behavior deliberately.
+* Use handlers for any UI interaction that would block automation.
+* Prefer deterministic setup and assertions.
+* Test business behavior, not only isolated helper methods.
+
+---
+
+### 16. Common pitfalls
+
+#### Pitfall 1
+
+Confusing `TestIsolation` with `TransactionModel`
+
+* they are related but solve different problems
+
+#### Pitfall 2
+
+Assuming `CommitBehavior` controls every kind of commit
+
+* it does not affect implicit commits from `Codeunit.Run`
+
+#### Pitfall 3
+
+Writing tests that depend on previous tests
+
+* that makes the suite brittle and unreliable
+
+#### Pitfall 4
+
+Forgetting handler methods for dialogs/pages
+
+* automated test execution may block or fail
+
+
+## Exam summary
+
+Remember:
+
+* `Subtype = Test` and `[Test]` define AL tests.
+* `TestIsolation` controls rollback scope.
+* `CommitBehavior` controls explicit commits.
+* Page testing and handler methods are core parts of BC test automation.
+* `TestIsolation` and `TransactionModel` are related, but not the same concept.
+
+### Possible exam questions
+
+* What is the purpose of `TestIsolation`?
+* What is the difference between `CommitBehavior` and `TransactionModel`?
+* Why are handler methods important in Business Central tests?
+* Why is `Codeunit.Run` an important nuance when thinking about commit behavior?
+* Why are BC tests often broader than classic isolated unit tests?
+
+---
+
+## 15. Query Object
+
+### 1. What it is
+A query object is a read-only AL object for efficient data retrieval, especially when joins or aggregations are needed.
+
+### 2. Why use it
+Query objects are useful for:
+- reporting datasets
+- integration exports
+- joined reads
+- aggregated views over data
+
+### 3. Main structure
+A query typically contains:
+- dataitems
+- columns
+- optional filters
+- join definitions
+
+### 4. Join types
+- `InnerJoin`
+- `LeftOuterJoin`
+- `RightOuterJoin`
+- `FullOuterJoin`
+- `CrossJoin`
+
+### 5. Meaning of joins
+- `InnerJoin`: only matched rows on both sides
+- `LeftOuterJoin`: all rows from left, matches from right if available
+- `RightOuterJoin`: opposite of left join
+- `FullOuterJoin`: rows from both sides, matched where possible
+- `CrossJoin`: cartesian product
+
+### 6. Using a query in code
+Typical pattern:
+```al
+MyQuery.SetRange(Customer_No, '10000', '20000');
+MyQuery.Open();
+while MyQuery.Read() do begin
+  // process result row
+end;
+MyQuery.Close();
+```
+
+### 7. Important limitation
+Queries are read-only. They are not used to insert or modify data.
+
+---
+
+### 8. Why a query object is often better than a page
+
+A page is primarily a UI object.
+
+A query object is a data retrieval object.
+
+That means a query is often a better fit when:
+
+* you do not need UI behavior
+* you need joins
+* you need aggregated data
+* you need a reporting/export dataset
+
+This is one of the core conceptual differences the exam may test.
+
+---
+
+### 9. Query objects in integrations and reporting
+
+Query objects are often a strong choice when you need:
+
+* read-only integration exports
+* reporting feeds
+* combined data from multiple tables
+* more efficient retrieval than a page-oriented design
+
+They are especially useful when the consumer needs a data set, not an interactive page contract.
+
+---
+
+### 10. Using joins correctly
+
+You should not just memorize join names. You should understand what they mean.
+
+For example:
+
+* `InnerJoin` only returns rows that match on both sides
+* `LeftOuterJoin` preserves all rows from the left side even when no match exists on the right
+
+This matters because query output shape depends directly on the join type.
+
+If the exam shows a join and asks why some rows disappear, the answer may be:
+
+* the join type filters them out
+
+---
+
+### 11. Typical developer scenario
+
+Suppose you need an export of:
+
+* customer no.
+* customer name
+* salesperson code
+* total outstanding amount
+
+and the result must be:
+
+* read-only
+* efficient
+* integration/report friendly
+
+A query object is often better than:
+
+* building this as a page
+* manually looping several tables if a query structure fits
+
+---
+
+### 12. Most important rules and practices
+
+* Use query objects for efficient read-only retrieval.
+* Prefer them over pages when UI behavior is not needed.
+* Understand the effect of join types on result shape.
+* Use them in reporting/export/integration scenarios where a read model is needed.
+* Remember that query objects do not modify data.
+
+---
+
+### 13. Common pitfalls
+
+#### Pitfall 1
+
+Treating a query object like a page
+
+* it is not a UI object
+
+#### Pitfall 2
+
+Forgetting that query objects are read-only
+
+* they cannot be used to insert or modify data
+
+#### Pitfall 3
+
+Using the wrong join type
+
+* the output can silently exclude or include rows differently than expected
+
+
+## Exam summary
+
+Remember:
+
+* Query objects are for efficient read-only access.
+* They support joins and are often better than pages for integration/report datasets.
+* Join behavior is controlled by `SqlJoinType`.
+* Query objects are data-retrieval objects, not UI objects.
+
+### Possible exam questions
+
+* Why is a query object often better than a page for reporting or integration reads?
+* What join types should you recognize for query objects?
+* Why can a query object not be used to insert or modify data?
+* How does join type affect the shape of the query result?
+* Why is a query object often a strong fit for export scenarios?
+
+---
+
+## 16. XmlPort for Data Export
+
+### 1. What it is
+`XmlPort` is an AL object for structured data import/export. Despite the name, it is not only about XML in the narrow sense; it can also support text-based structured scenarios.
+
+### 2. Typical use cases
+- export structured data to a file
+- import structured data from another system
+- legacy/system integration
+- controlled file-based contracts
+
+### 3. Main elements
+- `tableelement`
+- `fieldelement`
+- `textelement`
+- request page/filter options
+
+### 4. Why XmlPorts still matter
+Not every integration is JSON over REST. Some systems still require:
+- XML
+- text file exchange
+- predefined import/export structure
+
+### 5. Good practices
+- keep schema explicit
+- avoid putting too much business logic directly in the XmlPort
+- use helper code for transformation/validation if needed
+
+---
+
+### 6. Why XmlPorts still matter in modern BC
+
+It is easy to focus only on JSON and REST, but many integrations still depend on:
+
+* XML
+* text file exchange
+* predefined import/export contracts
+
+So `XmlPort` remains relevant whenever the requirement is:
+
+* structured file-based import/export
+
+not:
+
+* modern HTTP API consumption
+
+---
+
+### 7. Typical developer scenario
+
+Suppose a customer needs a nightly export of posted invoices to a legacy system that accepts one XML file in a fixed schema.
+
+That is a natural `XmlPort` scenario.
+
+It is often cleaner than:
+
+* manually constructing XML text
+* trying to force the requirement into a JSON/REST pattern
+
+---
+
+### 8. Most important rules and practices
+
+* Use `XmlPort` for structured import/export contracts.
+* Keep the schema explicit and predictable.
+* Keep complex business logic outside the XmlPort where possible.
+* Use helper code for transformation and validation when mapping gets more complex.
+
+---
+
+### 9. Common pitfalls
+
+#### Pitfall 1
+
+Assuming XmlPorts are obsolete because JSON exists
+
+* file-based and XML-based integrations still exist
+
+#### Pitfall 2
+
+Putting too much business logic directly into the XmlPort
+
+* that makes it harder to test and maintain
+
+
+## Exam summary
+
+Remember:
+
+* XmlPorts are for structured import/export.
+* They are useful for XML and other structured file scenarios.
+* They are a good fit when the integration contract is file-based rather than API-based.
+
+### Possible exam questions
+
+* When is `XmlPort` a better choice than JSON/REST integration?
+* Which XmlPort elements define the exported structure?
+* Why is `XmlPort` still relevant in legacy integration scenarios?
+
+---
+
+## 17. Role Center Page
+
+### 1. What it is
+A Role Center page is the main home/landing page for a role in Business Central.
+
+### 2. Page type
+```al
+PageType = RoleCenter;
+```
+
+### 3. What it usually contains
+- cues
+- activities
+- actions
+- page parts
+- lists/charts
+- role-focused navigation
+
+### 4. Why it is special
+A Role Center is not just another page. It defines the user’s starting experience and emphasizes the processes and KPIs most important for that role.
+
+### 5. Development style
+Most Role Center development is about:
+- composing parts
+- adding actions
+- defining cues and overview content
+
+It is usually not the place for heavy business logic.
+
+### 6. Related concepts
+- profiles
+- page parts
+- cues
+- page extensions
+
+---
+
+### 7. Why a Role Center is different from a normal page
+
+A Role Center is not just another list or card page.
+
+Its purpose is to shape:
+
+* the user’s entry experience
+* the most important actions for a role
+* the KPIs and overviews the role should see first
+
+So a Role Center is more about:
+
+* composition
+* navigation
+* role-focused overview
+
+than about heavy business logic in the page itself.
+
+---
+
+### 8. Typical developer scenario
+
+Suppose you build a Role Center for a warehouse manager.
+
+The page may include:
+
+* cues for open warehouse tasks
+* parts with document queues
+* actions for common warehouse processes
+* links to setup and reports
+
+That reflects the role’s working context rather than just showing raw data.
+
+---
+
+### 9. Most important rules and practices
+
+* Treat the Role Center as a role-specific landing page.
+* Compose it from parts, cues, and actions.
+* Do not overload it with business logic that belongs elsewhere.
+* Think in terms of user workflow and role-based navigation.
+
+---
+
+### 10. Common pitfalls
+
+#### Pitfall 1
+
+Thinking a Role Center is just a special list page
+
+* it is a role-focused landing page
+
+#### Pitfall 2
+
+Putting too much transactional logic directly into the Role Center
+
+* it is mainly for composition and navigation
+
+
+## Exam summary
+
+Remember:
+
+* Role Center is the role-based landing page.
+* It is composed mainly from parts, cues, and actions.
+* Its goal is to shape the role-specific entry experience, not to hold heavy business logic.
+
+### Possible exam questions
+
+* What is the purpose of a `RoleCenter` page?
+* Why is a Role Center more about composition than heavy business logic?
+* What types of elements typically appear on a Role Center page?
+
+---
+
+## 18. InStream and OutStream
+
+### 1. What they are
+Streams are the standard AL mechanism for reading and writing content.
+
+- `InStream` = read
+- `OutStream` = write
+
+### 2. Why they matter
+Streams are used for:
+- BLOB fields
+- uploads/downloads
+- generated files
+- temporary in-memory data
+- integration content handling
+
+### 3. `Temp Blob`
+`Temp Blob` is the standard helper codeunit for temporary stream storage in memory.
+
+Why it is useful:
+- avoids unnecessary temp files
+- easy bridge between generation and download/upload logic
+
+### 4. `DownloadFromStream`
+This sends stream content to the client as a downloadable file.
+
+### 5. Example
+```al
+TempBlob.CreateOutStream(OutS);
+OutS.WriteText('Hello');
+
+TempBlob.CreateInStream(InS);
+DownloadFromStream(InS, '', '', '', FileName);
+```
+
+### 6. Common scenarios
+- build a CSV in memory and download it
+- read uploaded file content into a stream
+- move BLOB data through code
+
+---
+
+### 7. Why streams matter so much in AL
+
+Streams are the standard AL abstraction for moving file/blob content around without always needing a physical file on disk.
+
+That is why they appear in:
+
+* imports
+* exports
+* BLOB handling
+* temporary in-memory processing
+* integrations
+
+So if the exam asks how Business Central normally reads or writes content, the answer is often:
+
+* use `InStream` / `OutStream`
+
+---
+
+### 8. Typical developer scenario
+
+Suppose you generate a CSV export in memory and want the user to download it.
+
+Typical flow:
+
+1. create an `OutStream`
+2. write content into `Temp Blob`
+3. create an `InStream`
+4. call `DownloadFromStream`
+
+This is a classic AL stream-based export pattern.
+
+---
+
+### 9. Most important rules and practices
+
+* Use `OutStream` to write content.
+* Use `InStream` to read content.
+* Use `Temp Blob` as the standard temporary stream container.
+* Use `DownloadFromStream` for generated downloads.
+* Think in streams rather than physical files when working inside AL.
+
+---
+
+### 10. Common pitfalls
+
+#### Pitfall 1
+
+Confusing read and write direction
+
+* `InStream` reads
+* `OutStream` writes
+
+#### Pitfall 2
+
+Thinking you always need a physical temp file
+
+* `Temp Blob` often removes that need
+
+
+## Exam summary
+
+Remember:
+
+* `InStream` reads; `OutStream` writes.
+* `Temp Blob` is the common temporary stream container.
+* `DownloadFromStream` is used for file download from generated content.
+* Streams are the standard AL abstraction for moving file/blob content around.
+
+### Possible exam questions
+
+* What is the difference between `InStream` and `OutStream`?
+* Why is `Temp Blob` commonly used together with streams?
+* What does `DownloadFromStream` do?
+
+---
+
+## 19. FlowField
+
+### 1. What it is
+A FlowField is a virtual calculated field. It is not physically stored in the table.
+
+### 2. Why use it
+Use a FlowField when the value should be derived from other data, such as:
+- a customer balance
+- count of related entries
+- latest related date
+- existence of related records
+
+### 3. Key properties
+- `FieldClass = FlowField`
+- `CalcFormula = ...`
+
+### 4. Common `CalcFormula` types
+- `Sum`
+- `Average`
+- `Count`
+- `Exist`
+- `Lookup`
+- `Min`
+- `Max`
+
+### 5. Filter construction inside `CalcFormula`
+Common pieces:
+- `const(...)`
+- `field(...)`
+- `filter(...)`
+- `upperlimit(...)`
+
+### 6. FlowField vs FlowFilter
+This is a classic distinction.
+
+FlowField:
+- calculated result
+
+FlowFilter:
+- special filter field that influences FlowField calculation
+
+### 7. Calculation behavior
+In AL code, you often need:
+```al
+Customer.CalcFields(Balance);
+```
+
+On pages, FlowFields may be calculated automatically when shown, but you should not assume that in raw AL code.
+
+---
+
+### 8. Why FlowFields are useful
+
+FlowFields are useful because:
+
+* they avoid storing duplicated derived data
+* they calculate values from source data
+* they are ideal for balances, counts, lookups, and aggregates
+
+So they are a core Business Central data-modeling feature, not just a UI convenience.
+
+---
+
+### 9. FlowField vs normal stored field
+
+Normal field:
+
+* value is stored physically in the table
+
+FlowField:
+
+* value is calculated virtually
+
+That means a FlowField is ideal when the value should always reflect current underlying data rather than a copied snapshot.
+
+---
+
+### 10. Typical developer scenario
+
+Suppose you want to show:
+
+* customer balance
+* number of related ledger entries
+* existence of open documents
+
+These are classic FlowField scenarios because they are derived from other records and should not be stored redundantly.
+
+---
+
+### 11. Most important rules and practices
+
+* Use FlowFields for derived values, not for physically stored data.
+* Understand the available `CalcFormula` types.
+* Distinguish clearly between FlowField and FlowFilter.
+* Use `CalcFields(...)` in AL when you need the value explicitly.
+
+---
+
+### 12. Common pitfalls
+
+#### Pitfall 1
+
+Confusing FlowField with FlowFilter
+
+* FlowField = calculated value
+* FlowFilter = filter input affecting the calculation
+
+#### Pitfall 2
+
+Assuming a FlowField is always calculated automatically in AL code
+
+* in many code scenarios, you must call `CalcFields(...)`
+
+
+## Exam summary
+
+Remember:
+
+* FlowFields are virtual calculated fields.
+* `CalcFormula` defines how they are computed.
+* FlowField is not the same as FlowFilter.
+* FlowFields are ideal for balances, counts, lookups, and other derived values.
+
+### Possible exam questions
+
+* What is the difference between a FlowField and a FlowFilter?
+* Why do you often need `CalcFields(...)` in AL code?
+* Which `CalcFormula` types should you recognize?
+
+---
+
+## 20. Access Modifier
+
+### 1. Why it matters
+Access modifiers control who can use members and therefore affect:
+- extensibility
+- encapsulation
+- breaking changes
+- size of your public API surface
+
+### 2. `internal`
+`internal` means the member is only accessible inside the same extension/module.
+
+Use it when:
+- external apps should not depend on the member
+- it is an implementation detail
+- you want freedom to refactor later
+
+### 3. `protected`
+`protected` is for controlled access in extension/inheritance-like designs. It allows more access than an internal/private implementation detail, but less than a broad public contract.
+
+### 4. Practical rule
+Use the narrowest visibility that still supports the intended extensibility model.
+
+---
+
+### 5. Why access modifiers matter in extensions
+
+Access modifiers directly affect:
+
+* encapsulation
+* extensibility
+* breaking-change risk
+* size of the public API surface
+
+If too much is exposed publicly, other extensions may start depending on implementation details that were never meant to be stable.
+
+---
+
+### 6. Why `internal` is so useful
+
+`internal` is one of the best tools for keeping a clean extension boundary.
+
+Use it when:
+
+* a member should only be available inside the same extension/module
+* you do not want dependent apps to rely on it
+* you want freedom to refactor later
+
+This is especially important in Business Central because published API surface becomes harder to change later.
+
+---
+
+### 7. Why `protected` exists
+
+`protected` is useful when you want:
+
+* controlled access for extension/inheritance-like scenarios
+* more openness than a pure implementation detail
+* less exposure than a broad public contract
+
+So it is about controlled extensibility, not unrestricted exposure.
+
+---
+
+### 8. Typical developer scenario
+
+Suppose you have helper logic that should only be reused inside your own extension.
+
+Best choice:
+
+* `internal`
+
+If you are designing a controlled extensibility pattern where selected logic should be available to derived or related implementations:
+
+* `protected` may be appropriate
+
+---
+
+### 9. Common pitfalls
+
+#### Pitfall 1
+
+Making everything public/global by default
+
+* dependent apps may start relying on internal implementation details
+
+#### Pitfall 2
+
+Using broader visibility than necessary
+
+* future refactoring becomes riskier
+
+
+## Exam summary
+
+Remember:
+
+* `internal` restricts access to the same extension/module.
+* `protected` is for controlled extension-oriented access.
+* Narrow visibility reduces future breaking changes.
+* Access modifiers are part of compatibility and extensibility design, not only syntax.
+
+### Possible exam questions
+
+* What is the difference between `internal` and `protected`?
+* Why is reducing public API surface important for extension evolution?
+* When is `internal` the safer default choice?
+
+---
+
+## 21. KQL for Application Insights
+
+### 1. What it is
+KQL (Kusto Query Language) is the query language used to analyze telemetry in Application Insights / Azure Monitor.
+
+For MB-820, you need the basics:
+- how to filter
+- how to select columns
+- how to aggregate
+- how to inspect custom dimensions
+
+### 2. Common tables
+- `traces`
+- `requests`
+- `dependencies`
+- `exceptions`
+- `customEvents`
+
+### 3. Core operators
+- `where`
+- `project`
+- `extend`
+- `summarize`
+- `order by`
+- `take`
+
+### 4. What they do
+- `where`: filter rows
+- `project`: choose columns
+- `extend`: add calculated columns
+- `summarize`: aggregate/group
+- `order by`: sort
+- `take`: return a limited number of rows
+
+### 5. Example
+```kusto
+traces
+| where customDimensions.eventId == "MYEXT-0001"
+| order by timestamp desc
+```
+
+```kusto
+traces
+| summarize count() by severityLevel
+```
+
+### 6. Why custom dimensions matter
+Telemetry emitted from AL often stores business-specific dimensions in `customDimensions`. That is why well-designed telemetry and KQL usage go together.
+
+---
+
+### 7. Why KQL matters to a BC developer
+
+KQL matters because telemetry is only useful if you can actually query and interpret it.
+
+For a Business Central developer, KQL is the bridge between:
+
+* `Session.LogMessage`
+* Application Insights data
+* practical troubleshooting and analysis
+
+---
+
+### 8. Typical developer scenario
+
+Suppose your extension logs custom telemetry for a customer sync process.
+
+With KQL you can answer questions like:
+
+* how often did the sync run?
+* how many failures happened today?
+* which `EventId` appears most often?
+* which customers or companies are affected?
+
+This is why `customDimensions` are so important.
+
+---
+
+### 9. Most important rules and practices
+
+* Think in tables + pipe operators.
+* Use `where` first to reduce the dataset.
+* Use `project` to focus on the columns you need.
+* Use `summarize` when you need counts or grouping.
+* Look into `customDimensions` for extension-specific telemetry.
+
+---
+
+### 10. Common pitfalls
+
+#### Pitfall 1
+
+Querying telemetry without understanding which table to start from
+
+* `traces`, `requests`, `dependencies`, and `exceptions` do different jobs
+
+#### Pitfall 2
+
+Logging poor dimensions in AL and then expecting KQL to somehow fix that
+
+* telemetry structure and KQL quality go together
+
+## Exam summary
+
+Remember:
+
+* KQL is pipe-based.
+* `where` filters, `project` selects, `summarize` aggregates.
+* Extension telemetry is often queried through `customDimensions`.
+
+### Possible exam questions
+
+* What do `where`, `project`, and `summarize` do in KQL?
+* Why are `customDimensions` important when querying extension telemetry?
+* Which KQL tables are most relevant for Application Insights basics?
+
+---
+
+## 22. Interfaces
+
+### 1. What they are
+An interface defines a contract: a set of procedures that an implementation must provide.
+
+It defines what can be done, but not how it is done.
+
+### 2. Why they matter in AL
+Interfaces help create:
+- cleaner architecture
+- decoupled code
+- replaceable implementations
+- more extensible design
+
+### 3. Basic syntax
+```al
+interface IPriceProvider
+{
+  procedure GetPrice(ItemNo: Code[20]): Decimal;
+}
+```
+
+Implementation:
+```al
+codeunit 50100 "Default Price Provider" implements IPriceProvider
+{
+  procedure GetPrice(ItemNo: Code[20]): Decimal
+  begin
+    exit(0);
+  end;
+}
+```
+
+### 4. When to use them
+Use interfaces when:
+- multiple implementations are expected
+- you want plugin-like architecture
+- business logic should depend on a contract rather than a concrete codeunit
+
+---
+
+### 5. Why interfaces matter so much in extension architecture
+
+Interfaces are one of the cleanest ways to reduce coupling in AL.
+
+Instead of depending on one specific codeunit, business logic can depend on a contract. That makes it easier to:
+
+* replace implementations
+* test alternative behavior
+* support extension-friendly architecture
+
+---
+
+### 6. Typical developer scenario
+
+Suppose pricing can come from:
+
+* standard logic
+* customer contract logic
+* an external pricing engine
+
+If code depends on an interface like `IPriceProvider`, then the rest of the solution does not need to know which implementation is currently used.
+
+---
+
+### 7. Most important rules and practices
+
+* Use interfaces when multiple implementations are realistic.
+* Depend on contracts instead of concrete codeunits when extensibility matters.
+* Keep interface procedures focused and stable.
+
+---
+
+### 8. Common pitfalls
+
+#### Pitfall 1
+
+Using interfaces where there will only ever be one tiny implementation and no real abstraction benefit
+
+* abstraction should solve a real design problem
+
+#### Pitfall 2
+
+Confusing the interface with the implementation
+
+* interface = contract
+* codeunit = implementation
+
+## Exam summary
+
+Remember:
+
+* Interfaces define contracts, not implementations.
+* Codeunits can implement interfaces.
+* They help reduce coupling and improve extensibility.
+
+### Possible exam questions
+
+* What is the difference between an interface and its implementation?
+* Why do interfaces help reduce coupling in AL?
+* When should a codeunit depend on an interface rather than a concrete codeunit?
+
+---
+
+## 23. JSON
+
+### 1. Why JSON matters
+JSON is the most common payload format in modern BC integrations. It appears in REST APIs, middleware communication, and service responses.
+
+### 2. Main AL JSON types
+- `JsonObject`
+- `JsonArray`
+- `JsonToken`
+- `JsonValue`
+
+### 3. Meaning of each type
+- `JsonObject`: key/value structure
+- `JsonArray`: ordered list
+- `JsonValue`: scalar value such as text, number, boolean
+- `JsonToken`: generic JSON node that can later be interpreted as object/array/value
+
+### 4. Common operations
+- `ReadFrom`
+- `WriteTo`
+- `Add`
+- `Get`
+- `Contains`
+- `AsObject`
+- `AsArray`
+- `AsValue`
+
+### 5. Typical parse pattern
+```al
+var
+  JsonObj: JsonObject;
+  JsonToken: JsonToken;
+begin
+  JsonObj.ReadFrom(ResponseText);
+  JsonObj.Get('customerNo', JsonToken);
+end;
+```
+
+### 6. Typical build pattern
+```al
+JsonObj.Add('customerNo', Customer."No.");
+JsonObj.Add('name', Customer.Name);
+JsonObj.WriteTo(JsonText);
+```
+
+### 7. Common mistakes
+- assuming every payload is a `JsonObject`
+- not checking whether a property exists
+- parsing before validating the HTTP response
+
+---
+
+### 8. Why JSON is so central in MB-820 topics
+
+JSON appears together with:
+
+* `HttpClient`
+* REST APIs
+* external integrations
+* middleware scenarios
+
+So understanding AL JSON types is not isolated knowledge. It connects directly to integration coding.
+
+---
+
+### 9. Typical developer scenario
+
+Suppose a REST API returns a payload where the root can be either an object or an array depending on the operation.
+
+In that case, `JsonToken` is useful because you can read the payload first and then inspect whether it should be treated as an object, array, or scalar value.
+
+---
+
+### 10. Most important rules and practices
+
+* Use `JsonObject` for key/value payloads.
+* Use `JsonArray` for lists.
+* Use `JsonToken` when the shape is not fixed yet.
+* Check whether properties exist before reading them.
+* Validate the HTTP response before parsing the JSON.
+
+---
+
+### 11. Common pitfalls
+
+#### Pitfall 1
+
+Assuming every payload root is a `JsonObject`
+
+* some payloads are arrays or other token types
+
+#### Pitfall 2
+
+Parsing JSON before verifying the response really contains the expected business payload
+
+* error payloads often have a different shape
+
+## Exam summary
+
+Remember:
+
+* `JsonToken` is the generic JSON node type.
+* `JsonObject`, `JsonArray`, and `JsonValue` represent specific JSON shapes.
+* JSON is central to REST integrations in Business Central.
+
+### Possible exam questions
+
+* What is the difference between `JsonObject`, `JsonArray`, `JsonValue`, and `JsonToken`?
+* Why is `JsonToken` useful when the shape of the payload is not fixed?
+* What common mistakes happen when parsing JSON in AL?
+
+---
+
+## 24. Style and StyleExpr on Page Fields
+
+### 1. What they are
+These properties control visual emphasis on page fields.
+
+- `Style`
+- `StyleExpr`
+
+### 2. `Style`
+`Style` defines which visual style should be used, for example:
+- `Attention`
+- `Favorable`
+- `Unfavorable`
+- `Strong`
+
+### 3. `StyleExpr`
+`StyleExpr` controls whether the style should actually be applied.
+
+### 4. Example
+```al
+field(StatusText; StatusText)
+{
+  Style = Attention;
+  StyleExpr = IsLate;
+}
+```
+
+Meaning:
+- when `IsLate` is true, the field gets the specified style
+
+### 5. When to use it
+Use style logic for:
+- warnings
+- positive/negative result emphasis
+- making status more visible
+
+Do not use it as a replacement for validation or business rules.
+
+---
+
+### 6. Why this topic matters in page development
+
+These properties are useful when the page should visually emphasize business state without changing the underlying data model.
+
+Typical examples:
+
+* warning statuses
+* favorable/unfavorable amounts
+* overdue indicators
+
+---
+
+### 7. Typical developer scenario
+
+Suppose a page shows a status field for overdue documents.
+
+You can use:
+
+* `Style = Attention`
+* `StyleExpr = IsOverdue`
+
+This makes the page communicate urgency visually without adding extra technical complexity.
+
+---
+
+### 8. Common pitfalls
+
+#### Pitfall 1
+
+Trying to use style as if it enforced a business rule
+
+* style only affects presentation
+
+#### Pitfall 2
+
+Confusing `Style` with the condition that activates it
+
+* `Style` chooses the style
+* `StyleExpr` decides when it is active
+
+## Exam summary
+
+Remember:
+
+* `Style` defines the style.
+* `StyleExpr` decides whether it is active.
+* These properties are for visual emphasis, not business logic.
+
+### Possible exam questions
+
+* What is the difference between `Style` and `StyleExpr`?
+* When should visual styling be used, and when should it not?
+* How does `StyleExpr` control whether a style is applied?
+
+---
+
+## 25. Is There DataVersion in app.json
+
+### 1. Short answer
+No.
+
+### 2. Why this is confusing
+`app.json` contains manifest metadata such as app identity, version, dependencies, platform, application, and runtime. That makes it easy to assume every version-related concept lives there.
+
+### 3. Where `DataVersion` belongs
+`DataVersion` is runtime/module metadata and is read from `ModuleInfo`.
+
+### 4. Why it matters
+`DataVersion` tells you the data upgrade state of the app in the tenant. That is why it is especially relevant in upgrade logic.
+
+---
+
+### 5. Why this question appears so often
+
+This topic is easy to confuse because many important version-like concepts really are in `app.json`.
+
+That creates the wrong intuition that `DataVersion` must also live there.
+
+But `DataVersion` is not manifest metadata. It is runtime/module state.
+
+---
+
+### 6. Typical developer scenario
+
+When writing upgrade logic, you may need to know not only which package version is being installed, but also which data version the tenant was last successfully upgraded to.
+
+That is exactly why `DataVersion` belongs in `ModuleInfo` rather than the static manifest.
+
+## Exam summary
+
+Remember:
+
+* `DataVersion` is not in `app.json`.
+* Read it from `ModuleInfo`.
+
+### Possible exam questions
+
+* Why is `DataVersion` not stored in `app.json`?
+* Where do you read `DataVersion` from in AL?
+* Why is `DataVersion` especially relevant in upgrade logic?
+
+---
+
+## 26. Setup-related Patterns: No. Series, Adapter, Singleton
+
+### 1. Setup table pattern
+A setup table stores configuration for a feature or app.
+
+Typical characteristics:
+- usually one logical record per company
+- accessed through helper code
+- exposed through a setup page
+
+Typical contents:
+- number series codes
+- URLs and integration settings
+- defaults and feature toggles
+
+### 2. No. Series pattern
+Business Central has a standard numbering mechanism: No. Series.
+
+Use it for:
+- master data numbering
+- document numbering
+- posted document numbering
+
+Good practice:
+- use standard No. Series instead of inventing custom numbering logic
+
+### 3. Adapter pattern
+An adapter translates between two models, often:
+- external payload structure
+- internal BC domain model
+
+Why it is useful:
+- reduces coupling
+- isolates mapping logic
+- makes external contract changes easier to absorb
+
+### 4. Singleton pattern
+In BC discussions, singleton can mean:
+- one central service/access point
+- one logical setup record concept
+
+Do not confuse a single setup record with object lifetime semantics from other languages.
+
+---
+
+### 5. Why these patterns appear together
+
+These patterns are common in Business Central because they solve recurring application design problems:
+
+* setup table = where configuration lives
+* No. Series = how numbering should work in a BC-standard way
+* adapter = how to isolate external contracts
+* singleton-like access = how to centralize access to setup or service logic
+
+---
+
+### 6. Typical developer scenario
+
+A real extension may use all of them together:
+
+* setup table stores API URL and No. Series code
+* No. Series generates document identifiers
+* adapter maps external payload into BC records
+* one management codeunit centralizes setup access
+
+---
+
+### 7. Common pitfalls
+
+#### Pitfall 1
+
+Inventing custom numbering logic when standard No. Series would fit
+
+#### Pitfall 2
+
+Spreading configuration across many places instead of using a setup table
+
+#### Pitfall 3
+
+Mixing external payload mapping directly into business logic instead of isolating it in an adapter
+
+## Exam summary
+
+Remember:
+
+* Setup tables centralize configuration.
+* No. Series is the standard BC numbering approach.
+* Adapter helps translate external structures into BC-friendly logic.
+
+### Possible exam questions
+
+* Why is a setup table pattern so common in Business Central?
+* Why should you usually use standard No. Series instead of inventing custom numbering?
+* What problem does the adapter pattern solve in integrations?
+
+---
+
+## 27. TableRelation Syntax
+
+### 1. What it is
+`TableRelation` defines lookup and validation behavior for a table field by relating it to another table/field.
+
+### 2. Simple example
+```al
+field(10; "Customer No."; Code[20])
+{
+  TableRelation = Customer."No.";
+}
+```
+
+### 3. What it affects
+- lookup behavior in the UI
+- validation of entered values
+- relationship semantics in the application
+
+### 4. Conditional relation
+```al
+TableRelation =
+  if ("Source Type" = const(Customer)) Customer."No."
+  else if ("Source Type" = const(Vendor)) Vendor."No.";
+```
+
+This means the relation target changes based on another field.
+
+### 5. Why it matters
+Conditional `TableRelation` is a common and practical pattern in Business Central and a likely exam topic.
+
+---
+
+### 6. Why `TableRelation` matters in real pages and tables
+
+`TableRelation` is not only metadata for documentation. It directly influences:
+
+* lookup behavior
+* validation behavior
+* how users choose related values
+
+That is why it is such a common and practical AL property.
+
+---
+
+### 7. Typical developer scenario
+
+A field like `Source No.` may point either to a customer or a vendor depending on another field such as `Source Type`.
+
+That is exactly where conditional `TableRelation` becomes useful.
+
+---
+
+### 8. Common pitfalls
+
+#### Pitfall 1
+
+Thinking `TableRelation` is only for lookups
+
+* it also affects validation behavior
+
+#### Pitfall 2
+
+Forgetting that the target relation can depend on another field
+
+* conditional syntax is a key exam pattern
+
+## Exam summary
+
+Remember:
+
+* `TableRelation` controls lookup and validation relation.
+* It can be fixed or conditional.
+
+### Possible exam questions
+
+* What does `TableRelation` control on a table field?
+* Why is conditional `TableRelation` a common exam topic?
+* How does `TableRelation` affect lookup and validation behavior?
+
+---
+
+## 28. SourceTableView Syntax
+
+### 1. What it is
+`SourceTableView` defines a default/fixed view over the source table of an object such as a page.
+
+It can define:
+- sorting
+- order
+- fixed filters
+
+### 2. Example
+```al
+SourceTableView = sorting("No.") order(ascending) where(Blocked = const(false));
+```
+
+### 3. Meaning
+- `sorting("No.")`: use a specific sort key
+- `order(ascending)`: ascending order
+- `where(...)`: fixed filter applied to the dataset
+
+### 4. Why it matters
+It shapes the data shown by the object before the user starts working with it.
+
+---
+
+### 5. Why `SourceTableView` matters
+
+`SourceTableView` shapes the dataset before the user starts interacting with the object.
+
+That means it can enforce:
+
+* default sort order
+* fixed subset of rows
+* a cleaner page/report experience
+
+---
+
+### 6. Typical developer scenario
+
+If a page should only show unblocked records by default and always sort by number, `SourceTableView` is the natural place to express that.
+
+---
+
+### 7. Common pitfalls
+
+#### Pitfall 1
+
+Confusing user-applied filters with fixed object-level view rules
+
+* `SourceTableView` defines object behavior, not ad hoc user filter choices
+
+## Exam summary
+
+Remember:
+
+* `SourceTableView` defines default sorting and filtering on the source table.
+* `sorting(...)` and `where(...)` are the main syntax parts to remember.
+
+### Possible exam questions
+
+* What parts of the dataset can `SourceTableView` control?
+* How do `sorting(...)` and `where(...)` affect a page or object?
+* Why is `SourceTableView` useful for enforcing a fixed record subset?
+
+---
+
+## 29. RunPageLink and RunPageView
+
+### 1. Why these properties matter
+These two properties are easy to confuse, but they solve different problems.
+
+### 2. `RunPageLink`
+`RunPageLink` passes dynamic filters from the current record to the target page.
+
+Example:
+```al
+RunPageLink = "Salesperson Code" = field(Code);
+```
+
+Meaning:
+- the target page opens filtered according to the current record
+
+### 3. `RunPageView`
+`RunPageView` defines a static sort/filter view on the target page.
+
+Example:
+```al
+RunPageView = sorting("No.") where(Blocked = const(false));
+```
+
+### 4. Example together
+```al
+RunObject = page "Customer List";
+RunPageLink = "Salesperson Code" = field(Code);
+RunPageView = sorting("No.") where(Blocked = const(false));
+```
+
+---
+
+### 5. Why they are easy to confuse
+
+Both properties affect the target page, but they solve different problems:
+
+* `RunPageLink` = dynamic context from current record
+* `RunPageView` = static view definition on target page
+
+That is why exam questions often pair them together.
+
+---
+
+### 6. Typical developer scenario
+
+An action on Salesperson opens Customer List:
+
+* filtered to the current salesperson with `RunPageLink`
+* sorted and restricted to active customers with `RunPageView`
+
+That is the clearest way to understand the difference.
+
+## Exam summary
+
+Remember:
+
+* `RunPageLink` passes context from current record to target page.
+* `RunPageView` defines the target page's static view.
+
+### Possible exam questions
+
+* What is the difference between `RunPageLink` and `RunPageView`?
+* Which property passes dynamic context from the current record?
+* Which property defines a static view on the target page?
+
+---
+
+## 30. Object Ranges
+
+### 1. What they are
+Object ranges define which object IDs your extension can use.
+
+In `app.json`, this is handled through:
+- `idRanges`
+
+### 2. Why they matter
+Object ID collisions must be avoided across:
+- base app
+- your app
+- other apps
+
+### 3. AppSource angle
+AppSource apps must use Microsoft-assigned ranges. This is stricter than a simple internal custom project.
+
+### 4. Example
+```json
+"idRanges": [
+  {
+    "from": 50100,
+    "to": 50199
+  }
+]
+```
+
+---
+
+### 5. Why object ranges matter operationally
+
+Object ranges are not only a formal manifest setting. They help prevent collisions between:
+
+* your custom objects
+* base application objects
+* other apps
+
+This is especially important when packaging, validating, and publishing extensions.
+
+---
+
+### 6. Common pitfalls
+
+#### Pitfall 1
+
+Using IDs outside the declared range
+
+* this leads to validation and maintainability problems
+
+#### Pitfall 2
+
+Thinking object numbering is arbitrary in AppSource scenarios
+
+* AppSource ranges are controlled much more strictly
+
+## Exam summary
+
+Remember:
+
+* `idRanges` in `app.json` controls the allowed object IDs.
+* Range compliance matters for analyzers and AppSource validation.
+
+### Possible exam questions
+
+* What is the purpose of `idRanges` in `app.json`?
+* Why do object ID collisions matter in extension development?
+* Why are object ranges especially important for AppSource apps?
+
+---
+
+## 31. Description on a Page Field
+
+### 1. What it is
+`Description` is developer-oriented metadata. It is not the main user-facing page text property.
+
+### 2. Do not confuse it with
+- `Caption`
+- `ToolTip`
+
+### 3. Key difference
+- `Caption` = visible label in UI
+- `ToolTip` = help text shown to users
+- `Description` = metadata, not the normal field label mechanism
+
+---
+
+### 4. Why the exam asks about this
+
+This topic is mainly a confusion check.
+
+Many properties sound descriptive, but only some are truly user-facing in the UI.
+
+For exam purposes, the key contrast is:
+
+* `Caption` = visible label
+* `ToolTip` = visible explanatory help
+* `Description` = metadata, not the normal UI label
+
+## Exam summary
+
+Remember:
+
+* `Description` is not a substitute for `Caption`.
+* For visible user text, think `Caption` and `ToolTip`.
+
+### Possible exam questions
+
+* Why is `Description` not the same as `Caption`?
+* Which properties are user-facing on a page field?
+* What is the exam trap related to `Description` on page fields?
+
+---
+
+## 32. What Can Be Changed in an Object Extension
+
+### 1. Core idea
+Extensions can add and modify within supported boundaries, but they cannot freely redesign published base objects.
+
+### 2. Typical things extensions can do
+- add fields
+- add keys
+- add field groups
+- add controls/actions
+- modify supported properties of existing elements
+
+### 3. Things they generally cannot do
+- change base field data type
+- change base field identity
+- remove base fields from the base object definition
+- perform breaking schema changes to standard object identity
+
+### 4. Why these restrictions exist
+Because extensions must stay:
+- upgrade-safe
+- tenant-safe
+- compatible with the platform
+- compatible with other apps
+
+### 5. Practical exam mindset
+Think of extensions as layered modifications, not direct free editing of the base object.
+
+### 6. Clarify
+If you want an exact matrix of which properties can be changed on table fields and page fields, that should be written as a separate cheat sheet.
+
+---
+
+### 5. Why the limits exist
+
+Extensions are intentionally constrained because Business Central must stay:
+
+* upgrade-safe
+* tenant-safe
+* compatible across apps
+
+If extensions could freely reshape base object identity, upgrades and compatibility would become much less reliable.
+
+---
+
+### 6. Typical developer scenario
+
+A page extension can add controls and change some supported properties, but it cannot redefine the base page as if it owned it.
+
+That is the right mindset: layered extension, not direct ownership of the base object.
+
+## Exam summary
+
+Remember:
+
+* Extensions can add and modify only within supported limits.
+* Breaking schema changes to base object identity are restricted.
+
+### Possible exam questions
+
+* Why are object extensions not allowed to freely reshape base objects?
+* Which kinds of changes are usually supported in table/page extensions?
+* Why are breaking schema changes to base object identity restricted?
+
+---
+
+## 33. rad.json
+
+### 1. What it is
+`rad.json` is a generated file used by RAD publishing workflows in the AL toolchain.
+
+It is tooling metadata, not business logic.
+
+### 2. Why it exists
+It helps development tooling track changed application objects for faster publish loops in workspace/project scenarios.
+
+### 3. Important facts
+- generated automatically
+- not intended for manual editing
+- related to development workflow, not runtime business behavior
+
+### 4. Why it matters
+RAD publish is fast and useful during development, but it does not fully replace a complete publish/validation flow.
+
+---
+
+### 4. Why developers should care at all
+
+`rad.json` matters mainly because it explains some behavior of fast inner-loop publishing.
+
+If a developer assumes RAD publish behaves exactly like a full publish, they can misunderstand what was really deployed.
+
+---
+
+### 5. Common pitfalls
+
+#### Pitfall 1
+
+Trying to manually edit `rad.json`
+
+* it is generated tooling metadata
+
+#### Pitfall 2
+
+Treating RAD publish as a full replacement for complete publish/validation flow
+
+* it is useful for speed, not for final verification
+
+## Exam summary
+
+Remember:
+
+* `rad.json` is generated tooling metadata for RAD publish.
+* It should not be manually maintained.
+
+### Possible exam questions
+
+* What is `rad.json` used for in the AL development workflow?
+* Why should developers not edit `rad.json` manually?
+* Why is RAD publish not a perfect replacement for a full publish?
+
+---
+
+## 34. Azure Apps
+
+### 1. Assumed meaning
+The most likely meaning of this topic is Microsoft Entra app registrations used for Business Central integrations.
+
+### 2. What an app registration is
+An external application calling BC APIs usually needs an identity in Microsoft Entra ID.
+
+That identity can use:
+- client ID
+- client secret
+- certificate
+
+### 3. Typical integration flow
+1. Register the app in Microsoft Entra ID.
+2. Configure access/permissions.
+3. Obtain an OAuth2 token.
+4. Send it as `Authorization: Bearer ...`.
+5. Call Business Central API/OData endpoints.
+
+### 4. Common scenarios
+- background services
+- middleware integrations
+- portals or external apps calling BC APIs
+
+### 5. Clarify
+If by “Azure apps” you meant Azure Functions, Key Vault, or Application Insights specifically, then this topic should be split into separate notes.
+
+---
+
+### 5. Why this matters in Business Central integrations
+
+Modern secure integrations usually need:
+
+* an identity in Microsoft Entra ID
+* OAuth2 token flow
+* proper API permissions
+
+That is why ?Azure apps? often really means app registrations and service-to-service auth patterns.
+
+---
+
+### 6. Common pitfalls
+
+#### Pitfall 1
+
+Thinking the external app can just call BC APIs anonymously
+
+* secure API access requires proper identity and token flow
+
+#### Pitfall 2
+
+Confusing Azure app registration with unrelated Azure services
+
+* app registration is the identity/auth topic
+
+## Exam summary
+
+Remember:
+
+* For secure external API access, think Entra app registration + OAuth2 + Bearer token.
+
+### Possible exam questions
+
+* Why does an external application usually need an Entra app registration to call BC APIs?
+* What is the typical OAuth2 flow for calling Business Central APIs securely?
+* Which credentials can an Entra app registration use?
+
+---
+
+## 35. Publishing an Extension to AppSource
+
+### 1. What it means
+Publishing to AppSource is much stricter than publishing a PTE to a sandbox.
+
+### 2. Main concerns
+- app identity and versioning
+- analyzer compliance
+- object ranges
+- naming/affixes
+- support/help/privacy metadata
+- compatibility and upgrade safety
+
+### 3. Typical high-level flow
+1. prepare manifest and app metadata
+2. validate with analyzers
+3. package/sign according to process
+4. submit through the Microsoft/Partner publication flow
+5. pass validation/approval
+
+### 4. Why analyzers matter
+AppSource validation is stricter because the app must be safe and supportable across many customer tenants.
+
+### 5. Why breaking changes are dangerous
+AppSource apps often have many dependent customers and integrations. A breaking change can make upgrades fail or break tenants at scale.
+
+---
+
+### 6. Why AppSource publishing is different from PTE publishing
+
+A local or PTE publish mainly proves that the extension can be deployed.
+
+AppSource publishing must additionally prove that the app is:
+
+* supportable
+* analyzable
+* upgrade-safe
+* appropriately packaged for broad customer use
+
+---
+
+### 7. Common pitfalls
+
+#### Pitfall 1
+
+Treating AppSource publication like a simple packaging step
+
+* it is a validation and readiness process
+
+#### Pitfall 2
+
+Ignoring analyzers or compatibility impact
+
+* these are central AppSource concerns
+
+## Exam summary
+
+Remember:
+
+* AppSource publishing is stricter than local/PTE publish.
+* Analyzer compliance, metadata quality, ranges, and compatibility are critical.
+
+### Possible exam questions
+
+* Why is AppSource publishing stricter than local/PTE publishing?
+* Why do analyzers matter so much for AppSource?
+* Why are compatibility and breaking changes critical in an AppSource app?
+
+---
+
+## 36. app.json
+
+### 1. What it is
+`app.json` is the extension manifest. It defines identity, versioning, dependencies, compatibility, and several behavioral settings.
+
+### 2. Important core fields
+- `id`
+- `name`
+- `publisher`
+- `version`
+- `brief`
+- `description`
+- `platform`
+- `application`
+- `runtime`
+- `dependencies`
+- `idRanges`
+
+### 3. Why it matters
+`app.json` affects:
+- compilation
+- dependency resolution
+- publish compatibility
+- analyzer behavior
+- extension exposure policy
+
+### 4. `resourceExposurePolicy`
+Modern source/debug exposure settings live here.
+
+Important flags:
+- `allowDebugging`
+- `allowDownloadingSource`
+- `includeSourceInSymbolFile`
+- `applyToDevExtension`
+
+### 5. `showMyCode`
+This is old terminology. For current BC, the exam-safe answer is `resourceExposurePolicy`.
+
+### 6. Common confusion
+If asked where source visibility/debug exposure is controlled, answer:
+- `app.json`
+- specifically `resourceExposurePolicy`
+
+---
+
+### 7. Why `app.json` is so central
+
+`app.json` influences much more than app name and version.
+
+It affects:
+
+* compatibility
+* dependencies
+* allowed object ranges
+* source/debug exposure
+* whether the extension can target a given environment
+
+That is why it is one of the most exam-relevant files in an AL project.
+
+---
+
+### 8. Common pitfalls
+
+#### Pitfall 1
+
+Treating `app.json` as a passive metadata file
+
+* it directly affects compilation, targeting, and deployment behavior
+
+#### Pitfall 2
+
+Using legacy `showMyCode` wording instead of current `resourceExposurePolicy` thinking
+
+## Exam summary
+
+Remember:
+
+* `app.json` is the extension manifest.
+* It controls identity, dependencies, compatibility, and source exposure policy.
+* `showMyCode` is legacy; `resourceExposurePolicy` is current.
+
+### Possible exam questions
+
+* Why is `app.json` more than just descriptive metadata?
+* What does `resourceExposurePolicy` control?
+* Why is `showMyCode` considered legacy knowledge?
+
+---
+
+## 37. Context-sensitive Help Property
+
+### 1. What it is
+Business Central supports context-sensitive help so users can open documentation related to the page or request context they are currently using.
+
+### 2. Two levels to remember
+1. app-level base help URL in `app.json`
+2. object-level page mapping property
+
+### 3. App-level setting
+In `app.json`:
+- `contextSensitiveHelpUrl`
+
+### 4. Object-level setting
+Use:
+- `ContextSensitiveHelpPage`
+
+Supported objects include:
+- pages
+- page extensions
+- request pages for reports/xmlports
+- queries
+
+### 5. How it works
+- `contextSensitiveHelpUrl` = base location
+- `ContextSensitiveHelpPage` = target help page/article path
+
+---
+
+### 6. Why this matters in user assistance
+
+This feature lets users move from the current UI context directly to relevant help content.
+
+So it is part of:
+
+* usability
+* adoption
+* documentation integration
+
+not only of AL syntax.
+
+---
+
+### 7. Common pitfalls
+
+#### Pitfall 1
+
+Setting only the app-level URL and forgetting the object-level mapping
+
+* then users may not get the intended page-specific help
+
+## Exam summary
+
+Remember:
+
+* `contextSensitiveHelpUrl` is set in `app.json`.
+* `ContextSensitiveHelpPage` maps the object to a specific help target.
+* Both levels matter.
+
+### Possible exam questions
+
+* What is the difference between `contextSensitiveHelpUrl` and `ContextSensitiveHelpPage`?
+* Why are both app-level and object-level help settings needed?
+* Which objects can use `ContextSensitiveHelpPage`?
+
+---
+
+## 38. Event Types
+
+### 1. Why events matter
+Events are a key part of extension-safe Business Central design. They let you extend behavior without directly modifying base code.
+
+### 2. Main event publisher types
+- `IntegrationEvent`
+- `BusinessEvent`
+- `InternalEvent`
+
+### 3. `IntegrationEvent`
+Use this for public extensibility points. Other extensions can subscribe to it.
+
+### 4. `BusinessEvent`
+Represents a business-significant event, often meaningful for business process integration.
+
+### 5. `InternalEvent`
+Published for internal use only within the same module. It helps decouple code without creating a public external event contract.
+
+### 6. Why choice matters
+Publishing an event creates compatibility responsibility. Public events should be added deliberately and their semantics should remain stable.
+
+### 7. Other event sources
+Also remember platform/system trigger events such as table and page trigger events.
+
+---
+
+### 8. Why event choice matters architecturally
+
+Events are not just extension points. They are also contracts.
+
+If you publish an event publicly, other apps may depend on it. That means later changes become compatibility-sensitive.
+
+This is why choosing between `IntegrationEvent` and `InternalEvent` matters.
+
+---
+
+### 9. Typical developer scenario
+
+If you want to decouple logic only inside your own app, `InternalEvent` is often safer.
+
+If you want to provide an extensibility point for other apps, `IntegrationEvent` is usually the right choice.
+
+## Exam summary
+
+Remember:
+
+* `IntegrationEvent` = public extensibility event.
+* `BusinessEvent` = business-significant event.
+* `InternalEvent` = internal-only event in the module.
+
+### Possible exam questions
+
+* What is the difference between `IntegrationEvent`, `BusinessEvent`, and `InternalEvent`?
+* Why should public events be added carefully?
+* When is `InternalEvent` safer than `IntegrationEvent`?
+
+---
+
+## 39. Sequential Tips
+
+### 1. Assumed meaning
+I assume this refers to teaching tips and guided onboarding/tours in the BC UI.
+
+### 2. Teaching tips
+Teaching tips help explain:
+- a page area
+- a field
+- an action
+- a workflow step
+
+### 3. Related properties
+Common properties include:
+- `AboutTitle`
+- `AboutText`
+
+### 4. Why “sequential”
+The idea is to guide the user through a series of learning points instead of only showing isolated tooltip text.
+
+### 5. Why it matters
+This topic belongs to user assistance and feature discoverability. It is less about business logic and more about guided learning inside the app.
+
+### 6. Clarify
+If by “sequential tips” you meant a different BC feature, this section should be refined.
+
+---
+
+### 7. Why this topic exists in MB-820 material
+
+This topic appears because Business Central development is not only about data and posting logic. It also includes user assistance and discoverability features.
+
+Teaching tips help explain the UI directly in-product instead of relying only on external documentation.
+
+---
+
+### 8. Common pitfalls
+
+#### Pitfall 1
+
+Confusing teaching tips with tooltips or context-sensitive help
+
+* they are related to user guidance, but they are not exactly the same mechanism
+
+## Exam summary
+
+Remember:
+
+* Teaching tips are used for in-product guidance.
+* Think `AboutTitle` and `AboutText`.
+* Sequential tips/tours support onboarding and discoverability.
+
+### Possible exam questions
+
+* What are teaching tips used for in Business Central?
+* Which properties are commonly associated with in-product teaching tips?
+* Why are sequential tips/tours more about user assistance than business logic?
+
+---
+
+## 40. Error Collections
+
+### 1. What it is
+Error collection allows AL to gather multiple collectible errors instead of stopping immediately on the first one.
+
+### 2. Why it matters
+This is useful in validation scenarios where you want to show all detected problems together instead of failing fast on the first issue.
+
+### 3. Main elements
+- `[ErrorBehavior(ErrorBehavior::Collect)]`
+- `ErrorInfo`
+- `System.HasCollectedErrors()`
+- `System.GetCollectedErrors()`
+- `System.ClearCollectedErrors()`
+
+### 4. Example scenario
+Before posting, validate several conditions such as:
+- required setup exists
+- dimensions are valid
+- posting date is open
+- customer data is complete
+
+With collected errors, more than one problem can be reported in one pass.
+
+### 5. Important nuance
+Not every error automatically becomes a collected error. The method context and error behavior must support collection.
+
+### 6. Important warning
+Clearing collected errors does not automatically roll back database changes. Error collection is about error handling behavior, not automatic transaction rollback.
+
+---
+
+### 7. Why error collection is useful
+
+Without error collection, validation often fails on the first error only.
+
+With error collection, a process can gather several problems and present them together. This is especially useful in validation-heavy scenarios.
+
+---
+
+### 8. Typical developer scenario
+
+Before posting, you may want to validate:
+
+* setup exists
+* dimensions are valid
+* dates are open
+* customer/vendor data is complete
+
+Error collection allows those problems to be gathered in one pass instead of stopping at the first issue.
+
+---
+
+### 9. Common pitfalls
+
+#### Pitfall 1
+
+Assuming collected errors automatically solve transaction behavior too
+
+* they do not replace transaction management
+
+#### Pitfall 2
+
+Assuming every error automatically becomes collectible
+
+* the method context and error behavior must support it
+
+## Exam summary
+
+Remember:
+
+* `ErrorBehavior::Collect` enables multi-error collection behavior.
+* Error collection is useful for batch validation scenarios.
+* It does not replace transaction management.
+
+### Possible exam questions
+
+* What problem does `ErrorBehavior::Collect` solve?
+* Why does error collection not automatically replace transaction management?
+* Which system methods are used to inspect collected errors?
