@@ -2040,12 +2040,6 @@ You should know these trigger families:
 * `OnUpgradePerCompany`
 * `OnValidateUpgradePerCompany`
 * database-level variants such as `OnUpgradePerDatabase`
-
-The exam may test both:
-
-* trigger names
-* what role each trigger plays
-
 ---
 
 ### 4. Meaning of the triggers
@@ -2083,8 +2077,6 @@ Examples:
 
 ### 5. Per-company vs per-database
 
-This distinction matters a lot.
-
 #### Per-company
 
 Use for data that exists in company context.
@@ -2106,6 +2098,74 @@ Examples:
 
 So not all upgrade code belongs in company scope.
 
+Practical examples:
+
+`Per-company` example:
+
+You added a new field to a company-specific setup table and want to populate it for each company separately.
+
+```al
+codeunit 50110 "My App Upgrade"
+{
+  Subtype = Upgrade;
+
+  trigger OnUpgradePerCompany()
+  begin
+    UpgradeCompanySetup();
+  end;
+
+  local procedure UpgradeCompanySetup()
+  var
+    SalesSetup: Record "Sales & Receivables Setup";
+  begin
+    if SalesSetup.Get() then begin
+      if SalesSetup."My New Code" = '' then begin
+        SalesSetup."My New Code" := 'DEFAULT';
+        SalesSetup.Modify();
+      end;
+    end;
+  end;
+}
+```
+
+Why `Per-company` here:
+
+* `Sales & Receivables Setup` is company data
+* each company can need its own migrated value
+
+`Per-database` example:
+
+You want to perform one global check or initialize one shared upgrade step only once for the whole tenant/database.
+
+```al
+codeunit 50111 "My App Upgrade Global"
+{
+  Subtype = Upgrade;
+
+  trigger OnUpgradePerDatabase()
+  begin
+    EnsureUpgradePrerequisites();
+  end;
+
+  local procedure EnsureUpgradePrerequisites()
+  var
+    AllObjWithCaption: Record AllObjWithCaption;
+  begin
+    if not AllObjWithCaption.Get(AllObjWithCaption."Object Type"::Table, Database::Customer) then
+      Error('Required table Customer was not found before upgrade.');
+  end;
+}
+```
+
+Why `Per-database` here:
+
+* the check is global
+* it should run once, not once per company
+
+Simple rule:
+
+* if the data lives inside each company, use `OnUpgradePerCompany()`
+* if the logic is global for the whole tenant/database, use `OnUpgradePerDatabase()`
 ---
 
 ### 6. `ModuleInfo`
@@ -2119,11 +2179,11 @@ Important values:
 
 This is one of the most exam-relevant parts of the upgrade topic.
 
+<!-- todo: po co to jest? podaj przyklady uzycia -->
+
 ---
 
 ### 7. `DataVersion` vs `AppVersion`
-
-This is a classic distinction.
 
 #### `AppVersion`
 
@@ -2137,6 +2197,8 @@ Important consequence:
 
 * `DataVersion` does **not** come from `app.json`
 * it is read from `ModuleInfo`
+
+<!-- todo: jakie wartosci moga miec te parametry? podaj przyklady sytuacji uzycia dla kazdego z nich -->
 
 ---
 
@@ -2152,6 +2214,8 @@ Typical scenarios:
 
 So it is app/module metadata, not business data.
 
+<!-- todo: podaj przyklad -->
+
 ---
 
 ### 9. `SessionInformation`
@@ -2165,6 +2229,8 @@ It can support:
 * troubleshooting
 
 It is supportive metadata, not the actual migration mechanism.
+
+<!-- todo: podaj jakie moze miec wartosci, jak sie stosuje. Przykladowy kod -->
 
 ---
 
@@ -2184,6 +2250,8 @@ A proper upgrade path can be:
 4. validate the migrated result
 
 That is exactly what an upgrade codeunit is for.
+
+<!-- todo: podaj kod do tego przykladu -->
 
 ---
 
@@ -2236,15 +2304,6 @@ Remember:
 * Some upgrade logic runs per company and some per database.
 * `DataVersion` comes from `ModuleInfo`, not `app.json`.
 * `ModuleDependencyInfo` helps with dependency-aware upgrade logic.
-
-### Possible exam questions
-
-* What is the purpose of a codeunit with `Subtype = Upgrade`?
-* What is the difference between `AppVersion` and `DataVersion`?
-* What is the purpose of `OnCheckPreconditions`, `OnUpgrade`, and `OnValidateUpgrade` triggers?
-* When should logic run per company versus per database?
-* Why is `ModuleInfo` important in upgrade code?
-
 ---
 
 ## 8. DataTransfer Object
