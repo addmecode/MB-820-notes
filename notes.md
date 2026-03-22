@@ -10,27 +10,36 @@ These notes are meant for learning, not only for last-minute revision. Each topi
 ---
 ## 1. HttpClient
 ### 1. What is `HttpClient`
-
 `HttpClient` in AL is the standard way to send **outbound HTTP/HTTPS requests** from Business Central to another system.
-
-Typical use cases:
-
-* call external REST APIs
-* send data to middleware
-* download JSON/XML/text content
-* trigger webhooks or Azure Functions
-* integrate with third-party SaaS systems
-
-Important distinction:
-
-* `HttpClient` is used to call **other systems from Business Central**
-* it is **not** used to expose Business Central data to external clients
-
 To expose Business Central, you usually use:
-
 * API pages
 * OData
 * web services
+
+What they are:
+
+* `API pages` are the modern, structured way to expose Business Central data as REST APIs. You create dedicated API objects in AL with fields, relationships, versioning, and predictable endpoints. They are designed for integrations between applications, not for direct UI-style data access.
+* `OData` exposes Business Central data through OData endpoints. In practice, it is often used to read pages or query objects from outside Business Central. It is useful when another tool already understands OData, especially for reporting, Excel, Power BI, or simple integrations.
+* `web services` is the broader category. In Business Central, this usually means published endpoints such as SOAP or OData-based services. So `OData` is one kind of web service, while SOAP is another older style.
+
+Main differences:
+
+* `API pages` are best for stable application-to-application integrations.
+* `OData` is best when the consumer expects OData semantics such as filtering, paging, and querying.
+* `SOAP web services` are legacy-oriented and usually kept for older integrations that already depend on them.
+
+How to choose:
+
+* Use `API pages` when you build a new external integration and want a clean contract, better long-term maintainability, and standard REST behavior.
+* Use `OData` when you mainly need to expose data for queries, analysis, or tools that already support OData well.
+* Use `SOAP/web services` only when required by an existing system or older implementation.
+
+Practical interpretation for the exam:
+
+* `HttpClient` is used by Business Central to call external endpoints.
+* If an external system needs to call Business Central, `API pages` are usually the preferred modern option.
+* `OData` is still common, but it is less purpose-built than API pages for robust application integrations.
+* `SOAP` is the old approach and is usually not the first choice for new solutions.
 
 ---
 
@@ -79,6 +88,70 @@ Use it when you need:
 * full control over body and content headers
 * better readability for complex integration logic
 
+Example:
+
+```al
+procedure GetCustomer_Shortcut()
+var
+    Client: HttpClient;
+    Response: HttpResponseMessage;
+    ResponseText: Text;
+begin
+    Client.Get('https://api.example.com/customers/10000', Response);
+
+    if not Response.IsSuccessStatusCode() then
+        Error('Request failed. Status code: %1', Response.HttpStatusCode());
+
+    Response.Content().ReadAs(ResponseText);
+end;
+```
+
+Why this is Option 1:
+
+* you call `Client.Get(...)` directly
+* less code
+* good for simple requests
+* limited control over request details
+
+Example:
+
+```al
+procedure GetCustomer_Send()
+var
+    Client: HttpClient;
+    Request: HttpRequestMessage;
+    Response: HttpResponseMessage;
+    Headers: HttpHeaders;
+    ResponseText: Text;
+begin
+    Request.Method := 'GET';
+    Request.SetRequestUri('https://api.example.com/customers/10000');
+
+    Request.GetHeaders(Headers);
+    Headers.Add('Authorization', 'Bearer <token>');
+    Headers.Add('Accept', 'application/json');
+
+    Client.Send(Request, Response);
+
+    if not Response.IsSuccessStatusCode() then
+        Error('Request failed. Status code: %1', Response.HttpStatusCode());
+
+    Response.Content().ReadAs(ResponseText);
+end;
+```
+
+Why this is Option 2:
+
+* you build the request first using `HttpRequestMessage`
+* more code, but much more flexible
+* easier to add custom headers
+* better when you need full control over method, headers, and content
+
+In short:
+
+* Option 1 = faster to write for basic calls
+* Option 2 = preferred for real integrations and exam questions because it gives you full control
+
 ---
 
 ### 4. Typical flow of an outbound HTTP call
@@ -114,19 +187,53 @@ That is one of the most common integration misunderstandings.
 Common authentication models:
 
 * Bearer token / OAuth2
+  OAuth2 is an authorization framework. The client first authenticates against an identity provider and receives an access token. That token is then sent in the HTTP header `Authorization: Bearer <token>`. The API validates the token, its expiry time, scopes, and permissions.
+  Use this for modern cloud-to-cloud integrations, delegated user access, and service-to-service scenarios where security, expiration, and centralized identity management matter. In Business Central this is the standard and preferred option for SaaS integrations, Microsoft APIs, and enterprise systems.
+  Example:
+  ```al
+  Request.GetHeaders(Headers);
+  Headers.Add('Authorization', StrSubstNo('Bearer %1', AccessToken));
+  Client.Send(Request, Response);
+  ```
+
 * Basic authentication
+  Basic authentication sends a username and password encoded with Base64 in the header `Authorization: Basic <base64(username:password)>`. Base64 is not encryption, so this method must only be used over HTTPS.
+  Use this only for older systems, legacy APIs, or sandbox/demo environments when nothing stronger is available. It is simple to implement, but weak from a security and governance perspective because credentials are long-lived and usually shared directly with the target system.
+  Example:
+  ```al
+  BasicAuth := Username + ':' + Password;
+  BasicAuthBase64 := Base64Convert.ToBase64(BasicAuth);
+  Request.GetHeaders(Headers);
+  Headers.Add('Authorization', StrSubstNo('Basic %1', BasicAuthBase64));
+  Client.Send(Request, Response);
+  ```
+
 * API key in a custom header
+  The client sends a pre-generated secret key in a request header such as `X-API-Key: <key>` or in a vendor-specific header. The server checks whether the key is valid and whether it is allowed to access the endpoint.
+  Use this for simple server-to-server integrations, internal APIs, or third-party services that expose a lightweight authentication model. It is easier than OAuth2, but usually less flexible because it does not natively provide delegated access, scopes, token refresh, or user context.
+  Example:
+  ```al
+  Request.GetHeaders(Headers);
+  Headers.Add('X-API-Key', ApiKey);
+  Headers.Add('Accept', 'application/json');
+  Client.Send(Request, Response);
+  ```
+
+Main differences:
+
+* OAuth2/Bearer is the most secure and modern option. It supports short-lived tokens, scopes, delegated permissions, and centralized identity providers.
+* Basic authentication uses fixed user credentials on every request. It is the simplest legacy option, but also the riskiest for production use.
+* API key authentication identifies the calling application with a shared secret. It is simpler than OAuth2, but usually less powerful and less controlled.
+
+Typical exam guidance:
+
+* Choose OAuth2/Bearer for Business Central SaaS and modern enterprise integrations.
+* Expect Basic authentication mainly in legacy scenarios.
+* Expect API keys in simpler custom APIs or third-party services.
 
 For modern Business Central integrations, the safest exam answer is usually:
 
 * OAuth2 + `Authorization: Bearer <token>`
-
-Example:
-
-```al
-Request.GetHeaders(Headers);
-Headers.Add('Authorization', StrSubstNo('Bearer %1', AccessToken));
-```
 
 You should also know:
 
@@ -186,13 +293,6 @@ Example:
 Content.WriteFrom(JsonText);
 Request.Content := Content;
 ```
-
-This topic is closely connected with JSON handling in AL:
-
-* build JSON using `JsonObject` / `JsonArray`
-* serialize it to `Text`
-* write it to `HttpContent`
-
 ---
 
 ### 8. SaaS-specific behavior
@@ -300,14 +400,6 @@ begin
   Response.Content().ReadAs(ResponseText);
 end;
 ```
-
-Interpretation:
-
-* the body is JSON
-* auth is Bearer token
-* `Accept` says JSON is expected back
-* `Content-Type` describes the body being sent
-
 ---
 
 ### 11. Most important rules and practices
@@ -360,15 +452,6 @@ Remember:
 * `Authorization` belongs on the request, while `Content-Type` usually belongs on `HttpContent`.
 * A request can be sent successfully and still fail at the HTTP level.
 * In Business Central online, outbound HTTP use must be allowed for the extension.
-
-### Possible exam questions
-
-* What is the difference between request headers and content headers in an `HttpClient` call?
-* Why can `Client.Send(...)` succeed even when the integration still fails functionally?
-* What does `Response.IsSuccessStatusCode()` check?
-* When should you use `HttpRequestMessage` instead of only shortcut methods on `HttpClient`?
-* Why can correct outbound HTTP code still fail in Business Central online?
-
 ---
 
 ## 2. REST API
@@ -472,6 +555,18 @@ Interpretation:
 * `EntityName` is the singular name
 * `EntitySetName` is the plural collection name
 
+What each property is used for:
+
+* `PageType = API` tells Business Central to expose the page as a REST API page instead of a normal UI page. You set this once when the object is meant to be consumed programmatically. Changing it changes the page category completely, so the object stops behaving like an API page.
+* `APIPublisher` is the top-level namespace segment in the URL, for example `.../api/mycompany/...`. Change it only when you want a different publisher namespace, usually at product or company branding level. Changing it breaks the endpoint path for existing integrations.
+* `APIGroup` is the functional namespace under the publisher, for example `.../api/mycompany/sales/...`. You change it when you want to reorganize APIs by domain such as `sales`, `warehouse`, or `projects`. Changing it also changes the endpoint path and therefore affects all callers.
+* `APIVersion` defines the version segment in the URL, for example `.../api/mycompany/sales/v1.0/...`. You change it when the contract changes in a way that should be versioned, especially when field names, behavior, or payload shape are no longer fully backward compatible. Adding a new version is preferred over replacing the old one, because clients can stay on the older endpoint.
+* `EntityName` is the singular logical name of the resource, for example `customer`. It is mainly used in metadata and in some navigation/property naming scenarios. You change it rarely, because it is part of the public API model and can affect discoverability and client code generated from metadata.
+* `EntitySetName` is the plural collection name exposed in the URL, for example `.../customers`. This is the part integration code usually calls directly. You change it only if you intentionally want a different public resource name; otherwise it should stay stable because changing it changes the endpoint path.
+* `SourceTable` defines which Business Central table the API page reads from and writes to, for example `Customer`. You change it only if the API should represent a different underlying entity. Changing it does not just rename the endpoint, it changes what data the API exposes and how create, read, update, and delete operations behave.
+
+In practice, `APIPublisher`, `APIGroup`, `APIVersion`, and `EntitySetName` directly affect the URL clients call, `EntityName` affects the public resource model and metadata, and `SourceTable` affects the actual data and CRUD behavior behind the endpoint.
+
 ---
 
 ### 5. Why versioning matters so much
@@ -493,6 +588,35 @@ In practice:
 * avoid breaking changes in an existing version
 * add a new version when the contract must change
 
+Examples:
+
+* If you change `EntitySetName` from `customers` to `clients`, the endpoint changes from `.../customers` to `.../clients`. Existing integrations calling `GET /customers` or `POST /customers` stop working until they switch to the new path.
+* If you add `v2.0` next to `v1.0`, the new URL becomes `.../api/mycompany/sales/v2.0/customers` while existing clients can stay on `.../api/mycompany/sales/v1.0/customers`. If you simply replace `v1.0` with `v2.0` on the same object, the old endpoint disappears.
+* If you rename a field exposed by the API, for example from `displayName` to `customerName`, the JSON contract changes. A client expecting `{ "displayName": "Adatum" }` may fail when the response becomes `{ "customerName": "Adatum" }`.
+* If you remove a field or make it mandatory, request validation changes. For example, a `POST` request that previously worked without `phoneNumber` may start failing if the new version requires that property.
+* If you change `SourceTable` or the mapping logic behind a field, the endpoint may keep the same URL but return different data or behave differently on create and update operations. That is also a contract change, even if the path itself stays unchanged.
+
+How a new API version is usually introduced:
+
+* If the contract is still the same and you only want to expose the same endpoint under another version label, one API page can expose multiple versions, for example `APIVersion = 'v2.0', 'v1.0';`.
+* If the contract changes, the usual approach is to create a new API page object in AL for `v2.0` and keep the old API page object for `v1.0` unchanged.
+* The old version remains active as long as that old object, or that old version entry, is still included in the installed extension. Business Central does not automatically disable `v1.0` just because `v2.0` exists.
+* So versioning is usually additive first: keep `v1.0`, add `v2.0`, let consumers migrate, and only later deprecate and remove the older version in a planned breaking release.
+
+How API pages are exposed in Business Central:
+
+* For an endpoint based on an AL object, creating a page with `PageType = API` is the main step. After the extension is published and installed, Business Central exposes that page automatically under the standard API route, for example `/api/<publisher>/<group>/<version>/<entitySetName>`.
+* In contrast to SOAP or OData pages and queries, an API page is not usually published from the **Web Services** page. You do not need an extra web service registration for a custom API page.
+* So the practical flow is: create the API page in AL, set properties such as `APIPublisher`, `APIGroup`, `APIVersion`, `EntityName`, and `EntitySetName`, publish the extension, and then call the endpoint through the API URL.
+* Access still depends on the environment URL, authentication, permissions, and whether the extension containing that API page is installed in the target tenant.
+
+How to check which API pages are available in a given Business Central environment:
+
+* For standard Microsoft APIs, the fastest check is to call the metadata endpoint, for example `/api/v2.0/$metadata`. The EDMX document shows the entity sets exposed in that API version.
+* For a custom API namespace, call `/api/<publisher>/<group>/<version>/$metadata`. After an API page is deployed, Business Central exposes its `$metadata`, so you can see which entity sets are available under that publisher, group, and version.
+* For custom APIs you can also call `/api/<publisher>/<group>/<version>/entityDefinitions`. This is useful for discovery because it returns entity definitions generated from properties such as `EntityCaption` and `EntitySetCaption`.
+* There is usually no single Business Central client page that lists all custom API pages across all installed extensions the same way the **Web Services** page lists SOAP and OData objects. In practice, discovery is done through `$metadata`, `entityDefinitions`, or the AL source and extension documentation.
+* If an endpoint is missing, check whether the extension is installed in that environment and whether the caller has valid authentication and permissions.
 ---
 
 ### 6. Idempotency
@@ -606,15 +730,6 @@ Remember:
 * In Business Central, API pages are the preferred way to expose a REST-style contract.
 * Versioning matters because external consumers depend on stable endpoint behavior.
 * API pages are usually a better integration choice than exposing regular UI pages.
-
-### Possible exam questions
-
-* Why are API pages usually preferred over exposing regular pages as services?
-* Which HTTP methods are typically used for create, read, update, and delete operations?
-* Why is versioning important for a Business Central REST API?
-* What is meant by idempotency in an integration API?
-* Which API page properties define the public contract namespace?
-
 ---
 
 ## 3. OData
@@ -632,6 +747,11 @@ In Business Central, it is used to let external clients:
 
 So OData is not just “HTTP with JSON”. It is a **standardized query protocol**.
 
+OData is not limited to one direction.
+
+If Business Central exposes an OData endpoint, external systems can read or write data in BC through that endpoint.
+
+If Business Central calls another system's OData endpoint, then BC is the client and sends OData requests outward.
 ---
 
 ### 2. OData in Business Central
@@ -643,6 +763,15 @@ In practice, OData can be used with:
 * pages
 * queries
 * APIs
+
+Here, `APIs` means Business Central API endpoints, especially standard APIs and custom APIs built with `API pages`.
+
+So yes: in this context, `APIs` mainly means `API pages`, not regular pages exposed as OData web services.
+
+`Standard APIs` are the API endpoints Microsoft provides out of the box in Business Central for common entities such as customers, vendors, items, and sales documents.
+
+`Custom APIs` are API endpoints created in an extension for project-specific integration needs. In practice, this usually means objects with `PageType = API` implemented in that extension.
+
 
 But these options should not be treated as equivalent.
 
@@ -676,6 +805,19 @@ Meaning:
 
 These are common exam items because they define what makes OData different from a basic custom endpoint.
 
+Examples:
+
+* `$filter` -> `.../customers?$filter=city eq 'Warsaw'`
+* `$select` -> `.../customers?$select=id,displayName,city`
+* `$orderby` -> `.../customers?$orderby=displayName asc`
+* `$top` -> `.../customers?$top=10`
+* `$skip` -> `.../customers?$skip=10`
+* `$expand` -> `.../salesOrders?$expand=salesOrderLines`
+
+You can also combine them, for example:
+
+`.../customers?$filter=blocked eq false&$select=id,displayName&$orderby=displayName&$top=20`
+
 ---
 
 ### 4. Page-based OData
@@ -694,6 +836,12 @@ That means:
 
 So page-based OData can work, but it is not always the best integration design.
 
+Historically, a page could be exposed as:
+
+* `OData`
+* `SOAP`
+
+But for modern integrations, `SOAP` is deprecated and `OData` or `API pages` are the preferred options.
 ---
 
 ### 5. Query-based OData
@@ -754,6 +902,32 @@ If the requirement is a long-term external entity API with stable versioning:
 
 * API page is usually better
 
+What you do in practice:
+
+For `query object + OData exposure`:
+
+1. Create a `query` object that returns exactly the fields the consumer needs.
+2. Deploy/publish the extension that contains the query.
+3. Open the `Web Services` page in Business Central.
+4. Add a new web service line for the query.
+5. Set the object type to `Query`, choose the object ID, and mark it as published.
+6. Use the generated `OData V4 URL` from the `Web Services` page.
+7. Call that endpoint from the external system, optionally with OData query options such as `$filter`, `$select`, or `$top`.
+
+For `API page`:
+
+1. Create a page object with `PageType = API`.
+2. Define the API metadata, especially `APIPublisher`, `APIGroup`, `APIVersion`, `EntityName`, and `EntitySetName`.
+3. Define the fields and structure that make up the integration contract.
+4. Deploy/publish the extension that contains the API page.
+5. Use the API endpoint URL that is based on the publisher, group, version, and entity set.
+6. Consume that endpoint from the external system as the stable API surface.
+
+Important difference:
+
+* a `query` must be exposed through the `Web Services` page
+* an `API page` is designed as an API object in AL and is consumed through the API endpoint pattern rather than by publishing it as a normal page/query web service
+
 ---
 
 ### 8. Most important rules and practices
@@ -804,14 +978,54 @@ Remember:
 * Query objects are strong for read-only joined datasets.
 * API pages are usually preferred for stable external integrations.
 
-### Possible exam questions
+### REST API vs OData vs SOAP
 
-* What is the difference between exposing a page through OData and designing an API page?
-* Which OData query options are most common in Business Central integrations?
-* When is a query object a better OData choice than a page?
-* Why is page-based OData often less stable than an API page?
-* What does `$select` or `$filter` do in an OData call?
+These terms are related, but they are not the same.
 
+`REST` means `Representational State Transfer`. It is an architectural style for designing web APIs around resources, standard HTTP methods, stateless communication, and predictable URLs.
+
+`OData` is a protocol standard built on top of HTTP. It adds defined query semantics such as `$filter`, `$select`, `$orderby`, and `$expand`.
+
+`SOAP` is a different web service protocol based on XML messages and WSDL contracts.
+
+So the categories are not perfectly parallel:
+
+* `REST` = architectural style
+* `OData` = concrete protocol
+* `SOAP` = concrete protocol
+
+In practice, OData endpoints are often REST-like because they use HTTP resources and verbs, but `OData` is more specific than plain `REST`.
+
+Practical difference:
+
+* `REST` focuses on resource-oriented API design
+* `OData` focuses on standardized data access and query capabilities
+* `SOAP` focuses on formal XML-based service contracts
+
+In Business Central:
+
+* `API pages` and `API queries` are the main way to build modern resource-oriented APIs
+* published `pages` and `queries` exposed through `OData V4` are useful when query semantics matter
+* `SOAP` is legacy and should generally be avoided for new integrations
+
+Object mapping in Business Central:
+
+* modern BC API surface -> standard Microsoft APIs, `API pages`, `API queries`
+* `OData` -> published `Page`, `Query`, and in some cases `Codeunit` actions
+* `SOAP` -> published `Page` or `Codeunit`
+
+If you want to expose a `codeunit` as a web service, the answer depends on how you expose it:
+
+* traditionally, a published `codeunit` uses `SOAP`
+* in newer Business Central versions, a `codeunit` can also be exposed through `OData V4` as an `unbound action`
+
+Important distinction:
+
+* `codeunit` is not the normal way to build a resource-oriented API
+* for modern entity-style APIs, use `API pages` or `API queries`
+* use `codeunit` mainly when you need to expose an operation/action rather than an entity resource
+
+<!-- todo: opisz jak udostpenic dana funkcje z codeunita wykorzystujac odata i dodaj przykladowy kod-->
 ---
 
 ## 4. Permission Set
@@ -1082,15 +1296,6 @@ Remember:
 * `Permissions` property in an object = the object can run with additional rights to specified tables/objects
 * `IncludedPermissionSets` = combine permission sets
 * most common trap: confusing `table` with `tabledata`
-
-### Possible exam questions
-
-* When do you use `tabledata`, and when do you use `table`?
-* What does the `Permissions` property do in a codeunit?
-* Can `permissionsetextension` restrict existing permissions?
-* How do you build one permission set from several smaller sets?
-* Why is `page = X` alone not enough to work with data?
-
 ---
 
 ## 5. Single-tenant vs Multi-tenant Architecture
