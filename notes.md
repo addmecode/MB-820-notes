@@ -1025,7 +1025,52 @@ Important distinction:
 * for modern entity-style APIs, use `API pages` or `API queries`
 * use `codeunit` mainly when you need to expose an operation/action rather than an entity resource
 
-<!-- todo: opisz jak udostpenic dana funkcje z codeunita wykorzystujac odata i dodaj przykladowy kod-->
+How to expose a `codeunit` function through `OData V4`:
+
+1. Create a `codeunit` with the procedure you want to expose.
+2. Publish the extension.
+3. Open the `Web Services` page in Business Central.
+4. Add a new line with `Object Type = Codeunit`, choose the object ID, and set `Published = true`.
+5. Use the service name from that page.
+6. Call the procedure with `HTTP POST` using the pattern:
+
+`/ODataV4/<ServiceName>_<ProcedureName>?company=<CompanyName>`
+
+7. Send the input parameters in the JSON body. The JSON property names must match the AL parameter names.
+
+Example AL code:
+
+```al
+codeunit 50100 "Math Operations"
+{
+    procedure DoubleNumber(InputValue: Integer): Integer
+    begin
+        exit(InputValue * 2);
+    end;
+}
+```
+
+If this codeunit is published with service name `MathOps`, the OData call looks like this:
+
+```http
+POST /ODataV4/MathOps_DoubleNumber?company=CRONUS%20USA%20Inc.
+Content-Type: application/json
+
+{
+  "InputValue": 21
+}
+```
+
+Example response:
+
+```json
+{
+  "@odata.context": ".../$metadata#Edm.Int32",
+  "value": 42
+}
+```
+
+This is an `unbound action`, because the call is not tied to a specific entity instance such as one customer or one sales order.
 ---
 
 ## 4. Permission Set
@@ -1348,6 +1393,53 @@ So the safest exam answer is:
 
 * Business Central online is multi-tenant
 
+More concrete explanation:
+
+`Tenant` means one customer data boundary.
+
+In Business Central terms, one tenant holds the business data for one customer, and that tenant can contain one or more companies.
+
+The real difference is this:
+
+* `single-tenant` = one customer gets its own application environment and its own data storage
+* `multi-tenant` = many customers use the same application environment, but each customer has separate data
+
+What is shared in `multi-tenant`:
+
+* application code
+* service/runtime layer
+* platform operations such as deployment and updates
+
+What is not shared:
+
+* business data of each tenant
+* company records inside a tenant
+* tenant-specific configuration and extension installation state
+
+Simple cloud example:
+
+* Microsoft runs one Business Central online service cluster
+* the same BC application/runtime is used for many customers
+* Customer A has Tenant A with its own companies and data
+* Customer B has Tenant B with its own companies and data
+* both customers use the same platform, but they do not see each other's data
+
+So you can think about it like this:
+
+* `single-tenant` = one app environment for one customer
+* `multi-tenant` = one shared app platform serving many isolated customers
+
+In classic on-prem multitenant architecture, the shared part is typically:
+
+* one Business Central Server instance
+* one application database
+
+And each tenant has:
+
+* its own tenant database with business data
+
+This is why multitenancy makes centralized maintenance easier: update the shared application once, while keeping customer data isolated per tenant.
+
 ---
 
 ### 4. Why this matters for a developer
@@ -1448,14 +1540,6 @@ Remember:
 * Business Central online uses a multi-tenant model.
 * Multi-tenant architecture pushes developers toward extensions, APIs, events, telemetry, and upgrade-safe design.
 
-### Possible exam questions
-
-* Why does multi-tenant architecture push developers toward extension-safe design?
-* Which deployment model is used by Business Central online?
-* What assumptions that work on-prem are unsafe in SaaS multi-tenant development?
-* Why are upgrade safety and tenant isolation so important in Business Central online?
-* Why is direct infrastructure thinking less relevant in SaaS development?
-
 ---
 
 ## 6. Telemetry
@@ -1499,12 +1583,136 @@ There are several telemetry layers:
 * extension/publisher telemetry
 * custom telemetry emitted from AL code
 
-The MB-820 focus is usually on:
+What they mean:
 
-* custom telemetry
-* how to configure it
-* how to emit it correctly
+* `platform telemetry` = signals emitted by the Business Central platform/environment itself
+* `extension/publisher telemetry` = signals automatically emitted for a specific app/extension when that extension is involved
+* `custom telemetry` = signals that you explicitly log from AL code
 
+More detail:
+
+`Platform telemetry`
+
+This is environment-level telemetry. It describes what is happening in the BC service as a whole, for example:
+
+* incoming web service calls
+* performance issues
+* errors
+* job queue execution
+* report usage
+* authentication and environment events
+
+This layer helps admins and operators monitor the health and behavior of the environment.
+
+`Extension/publisher telemetry`
+
+This is app-level telemetry for one specific extension publisher. The platform emits it automatically when the activity is related to that extension, for example:
+
+* users opening pages from the extension
+* errors raised from extension code
+* performance/resource usage caused by the extension
+* API calls or report execution related to the extension
+
+This layer helps the extension publisher understand how their app behaves across installed environments.
+
+`Custom telemetry`
+
+This is developer-defined telemetry that you emit yourself from AL, for example by using `Session.LogMessage(...)` or the feature telemetry module.
+
+You use it to log business-specific events such as:
+
+* integration started
+* validation failed
+* document posted
+* external API returned an error
+
+This layer helps you track exactly the business events that the standard platform does not log automatically.
+
+Main difference:
+
+* `platform telemetry` = broad environment/service monitoring
+* `extension telemetry` = automatic monitoring of one specific app/extension
+* `custom telemetry` = fully intentional messages that you design yourself
+
+So the difference is both in `who emits it` and `what it describes`:
+
+* platform emits platform telemetry about the environment
+* platform emits extension telemetry in the context of one extension
+* your AL code emits custom telemetry about your own business logic
+
+Where you check telemetry:
+
+Business Central telemetry is typically viewed in `Azure Application Insights`.
+
+So you do not usually inspect it inside the normal BC UI. Instead, you open the Azure resource that receives the telemetry and analyze it there, for example with:
+
+* Logs
+* queries
+* dashboards
+* alerts
+
+Who can see it depends on where the telemetry is sent:
+
+* `environment/platform telemetry` is visible to whoever has access to the `Application Insights` resource configured for that BC environment
+* `extension telemetry` is visible to whoever has access to the `Application Insights` resource configured in that extension's `app.json`
+* `custom telemetry` follows the same rule as its telemetry scope and destination
+
+Typical ownership model:
+
+* customer/tenant admin or partner can see environment telemetry if they configured the environment to send telemetry to their own Application Insights resource
+* extension publisher can see extension telemetry if the extension sends data to the publisher's own Application Insights resource
+
+So the important point is:
+
+* visibility is not determined only by "tenant ownership"
+* visibility is determined by `which Application Insights resource receives the data` and `who has Azure access to that resource`
+
+For custom telemetry from AL, the scope matters:
+
+* `TelemetryScope::ExtensionPublisher` -> sent to the extension publisher's telemetry account
+* `TelemetryScope::All` -> can be sent to both the extension publisher's and the partner/environment telemetry account
+
+If the extension owner/publisher puts their own `Application Insights` connection string in `app.json`, then extension telemetry is sent to that publisher-owned Azure resource.
+
+That means:
+
+* the publisher can see the telemetry if they have access to that Azure resource
+* the customer using the extension does not automatically see that telemetry
+
+The customer would only see it if:
+
+* they are also granted access to that same `Application Insights` resource, or
+* the telemetry is also emitted to the customer's/partner's environment telemetry destination, for example by using `TelemetryScope::All` for custom telemetry
+
+So by default, `app.json` extension telemetry is mainly for the extension publisher, not automatically for the end customer.
+
+Example log types:
+
+`Platform telemetry` examples:
+
+* a long-running report execution
+* a failed web service call
+* a job queue entry that ended with an error
+* an authentication failure
+
+`Extension telemetry` examples:
+
+* a page from your extension was opened
+* an error was raised inside your extension code
+* a slow operation was caused by objects from your extension
+* users are actively using a report, page, or API from your extension
+
+`Custom telemetry` examples:
+
+* `"ImportCustomersStarted"`
+* `"ImportCustomersFinished"`
+* `"PaymentSyncFailed"`
+* `"SalesOrderPostedFromMobileApp"`
+
+The key difference is:
+
+* platform and extension telemetry are mostly emitted automatically by the platform
+* custom telemetry is named and triggered explicitly by your AL code
 ---
 
 ### 4. app.json setting
@@ -1515,9 +1723,37 @@ For extension telemetry, the manifest can include:
 
 This is the modern `app.json` property to remember.
 
-Older study material may mention older styles of Application Insights configuration, but for current exam-oriented notes the safer answer is:
+How to set it:
 
-* `applicationInsightsConnectionString`
+1. Create or choose an `Azure Application Insights` resource.
+2. Copy its full connection string from Azure.
+3. Add it to `app.json`.
+4. Build and publish the extension.
+
+Example:
+
+```json
+{
+  "id": "11111111-1111-1111-1111-111111111111",
+  "name": "My Extension",
+  "publisher": "My Company",
+  "version": "1.0.0.0",
+  "runtime": "12.0",
+  "applicationInsightsConnectionString": "InstrumentationKey=...;IngestionEndpoint=https://...;LiveEndpoint=https://..."
+}
+```
+
+What it does:
+
+* it tells Business Central where to send telemetry related to this extension
+* after the extension is installed and used, telemetry events connected to that extension are written to that `Application Insights` resource
+* this can include usage, errors, performance signals, and custom telemetry emitted from AL with the appropriate scope
+
+Important:
+
+* this setting is for `extension/app telemetry`, not the whole environment telemetry
+* the modern property is `applicationInsightsConnectionString`
+* older `applicationInsightsKey` is legacy and should only matter for older runtime scenarios
 
 ---
 
@@ -1540,15 +1776,6 @@ This is the method you should think of first when the exam asks how to emit cust
 
 Important parameters:
 
-* `EventId`
-* `Message`
-* `Verbosity`
-* `DataClassification`
-* `TelemetryScope`
-* dimensions as key/value pairs
-
-Meaning:
-
 * `EventId` = stable technical identifier
 * `Message` = readable text
 * `Verbosity` = noise/severity level
@@ -1556,6 +1783,55 @@ Meaning:
 * `TelemetryScope` = where the event is emitted
 * dimensions = extra filtering/grouping values for KQL
 
+Typical values and usage:
+
+`EventId`
+
+* type: `Text`
+* example values: `CUS-IMPORT-001`, `PAYMENTSYNC-ERROR-001`, `MYAPP0001`
+* use it as a stable identifier for one event type
+* do not generate random IDs per call, because then filtering and trend analysis become useless
+
+`Message`
+
+* type: `Text`
+* should be human-readable
+* use it to explain what happened, for example: `"Customer import started"` or `"Payment synchronization failed"`
+* keep it readable, but avoid putting sensitive business data directly into the message
+
+`Verbosity`
+
+Possible values:
+
+* `Critical` -> severe failure or abnormal termination
+* `Error` -> important technical/business failure
+* `Warning` -> suspicious or degraded situation, but processing may continue
+* `Normal` -> important informational business event
+* `Verbose` -> detailed troubleshooting/diagnostic traces
+
+`DataClassification`
+
+Common values:
+
+* `SystemMetadata` -> safest default for technical telemetry such as status, process step, duration, counters
+* `OrganizationIdentifiableInformation` -> when the message/dimensions identify a company or organization
+* `AccountData` -> when data relates to an account or commercial relationship
+* `CustomerContent` -> when the log includes business document or transactional content
+* `EndUserIdentifiableInformation` -> when the log includes directly identifiable user/person data
+* `EndUserPseudonymousIdentifiers` -> when the value identifies a user indirectly, for example a technical user ID
+* `ToBeClassified` -> avoid in finished production code; it means classification is still unresolved
+
+`TelemetryScope`
+
+* `ExtensionPublisher` -> send only to the extension publisher telemetry destination
+* `All` -> send to both the extension publisher and the environment/partner telemetry destination
+
+`dimensions`
+
+* type: usually `Dictionary of [Text, Text]` or named dimension pairs in overloads
+* examples: `DocumentType=SalesOrder`, `IntegrationName=Shopify`, `Result=Failed`
+* use dimensions for filtering, grouping, and KQL analysis
+* keep dimensions short, structured, and consistent across events
 ---
 
 ### 7. `TelemetryScope`
@@ -1569,9 +1845,39 @@ The practical point is:
 
 * scope affects where the telemetry is emitted and who can analyze it in the relevant telemetry scope
 
-For the exam, the key understanding is:
+What this means in practice:
 
-* `TelemetryScope` is an important behavioral parameter, not just cosmetic metadata
+`TelemetryScope::ExtensionPublisher`
+
+Use this when the event is mainly for the app owner/publisher, for example:
+
+* extension diagnostics
+* extension usage analytics
+* extension-specific failures that the publisher should investigate
+
+Result:
+
+* telemetry goes to the publisher's `Application Insights` resource configured in `app.json`
+* this is the usual default choice for extension-owned telemetry
+
+`TelemetryScope::All`
+
+Use this when both the publisher and the customer/partner operating the environment should be able to analyze the event, for example:
+
+* important integration failures
+* operational warnings that affect tenant support
+* events that are useful both for product improvement and for environment operations
+
+Result:
+
+* telemetry goes to both destinations:
+* the extension publisher telemetry destination
+* the partner/environment telemetry destination
+
+Simple rule:
+
+* choose `ExtensionPublisher` when the event is mainly about understanding your app
+* choose `All` when the event is also operationally important for the environment owner or support team
 
 ---
 
@@ -1609,12 +1915,6 @@ Bad practice:
 * logging access tokens
 * logging full payloads unnecessarily
 * logging personal/customer data carelessly
-
-That is why `DataClassification` matters. Telemetry design must balance:
-
-* supportability
-* usefulness
-* privacy awareness
 
 ---
 
@@ -1699,15 +1999,6 @@ Remember:
 * `applicationInsightsConnectionString` in `app.json` enables publisher telemetry scenarios.
 * `EventId`, `Verbosity`, `DataClassification`, `TelemetryScope`, and dimensions all matter.
 * Stable event IDs and privacy-aware logging are essential.
-
-### Possible exam questions
-
-* What is the purpose of `Session.LogMessage` in AL?
-* What does `applicationInsightsConnectionString` enable in `app.json`?
-* Why should `EventId` values be stable across versions?
-* What does `TelemetryScope` control?
-* Why is `DataClassification` important in telemetry design?
-
 ---
 
 ## 7. Upgrade Codeunit
