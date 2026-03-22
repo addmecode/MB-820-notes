@@ -2179,7 +2179,68 @@ Important values:
 
 This is one of the most exam-relevant parts of the upgrade topic.
 
-<!-- todo: po co to jest? podaj przyklady uzycia -->
+What it is for:
+
+`ModuleInfo` lets your AL code inspect metadata about the current extension/app at runtime.
+
+In upgrade scenarios, this is especially useful because you often need to know:
+
+* which app version is being installed/upgraded to
+* which data version the tenant currently has
+* whether a migration should run
+* whether an upgrade path is supported
+
+Typical uses:
+
+* compare `AppVersion` and `DataVersion`
+* run migration logic only for specific old versions
+* block unsupported upgrade paths
+* log diagnostic information during install/upgrade
+
+Example 1: read current module info
+
+```al
+var
+  MyModuleInfo: ModuleInfo;
+begin
+  NavApp.GetCurrentModuleInfo(MyModuleInfo);
+end;
+```
+
+Example 2: allow upgrade only from a supported old version
+
+```al
+trigger OnCheckPreconditionsPerDatabase()
+var
+  MyModuleInfo: ModuleInfo;
+begin
+  NavApp.GetCurrentModuleInfo(MyModuleInfo);
+
+  if MyModuleInfo.DataVersion() < Version.Create(2, 0, 0, 0) then
+    Error('Direct upgrade from versions lower than 2.0.0.0 is not supported.');
+end;
+```
+
+Example 3: run migration only when data really comes from an older version
+
+```al
+trigger OnUpgradePerDatabase()
+var
+  MyModuleInfo: ModuleInfo;
+begin
+  NavApp.GetCurrentModuleInfo(MyModuleInfo);
+
+  if MyModuleInfo.DataVersion() < Version.Create(3, 0, 0, 0) then
+    MigrateLegacyData();
+end;
+```
+
+Simple intuition:
+
+* `AppVersion` tells you what version of the app package is now in play
+* `DataVersion` tells you what version the tenant data currently reflects
+
+That is why `ModuleInfo` is so important in upgrades: it helps you decide what must still be migrated.
 
 ---
 
