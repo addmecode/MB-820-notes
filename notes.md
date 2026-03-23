@@ -4610,6 +4610,23 @@ Streams are the standard AL mechanism for reading and writing content.
 - `InStream` = read
 - `OutStream` = write
 
+How to remember it:
+
+Think from the perspective of **your AL code**:
+
+* `InStream` = data flows **into your code**, so your code reads from it
+* `OutStream` = data flows **out from your code**, so your code writes to it
+
+Simple memory trick:
+
+* `In` -> input for your code -> read
+* `Out` -> output from your code -> write
+
+Example intuition:
+
+* when you read from a BLOB, file, or uploaded content, you usually get an `InStream`
+* when you generate file content or write into a BLOB, you usually use an `OutStream`
+
 ### 2. Why they matter
 Streams are used for:
 - BLOB fields
@@ -4625,10 +4642,42 @@ Why it is useful:
 - avoids unnecessary temp files
 - easy bridge between generation and download/upload logic
 
+Example AL code:
+
+```al
+procedure CreateAndReadTempContent()
+var
+  TempBlob: Codeunit "Temp Blob";
+  OutS: OutStream;
+  InS: InStream;
+  Content: Text;
+begin
+  TempBlob.CreateOutStream(OutS);
+  OutS.WriteText('Hello from Temp Blob');
+
+  TempBlob.CreateInStream(InS);
+  InS.ReadText(Content);
+
+  Message(Content);
+end;
+```
+
+What happens here:
+
+* `CreateOutStream(OutS)` -> prepares a writable stream into the temporary blob
+* `WriteText(...)` -> writes content into memory
+* `CreateInStream(InS)` -> prepares a readable stream from the same temporary blob
+* `ReadText(...)` -> reads the content back
+
+Typical practical extension:
+
+* write generated content with `OutStream`
+* reopen it with `InStream`
+* pass it to `DownloadFromStream(...)`, upload logic, or integration code
+
 ### 4. `DownloadFromStream`
 This sends stream content to the client as a downloadable file.
 
-### 5. Example
 ```al
 TempBlob.CreateOutStream(OutS);
 OutS.WriteText('Hello');
@@ -4636,88 +4685,6 @@ OutS.WriteText('Hello');
 TempBlob.CreateInStream(InS);
 DownloadFromStream(InS, '', '', '', FileName);
 ```
-
-### 6. Common scenarios
-- build a CSV in memory and download it
-- read uploaded file content into a stream
-- move BLOB data through code
-
----
-
-### 7. Why streams matter so much in AL
-
-Streams are the standard AL abstraction for moving file/blob content around without always needing a physical file on disk.
-
-That is why they appear in:
-
-* imports
-* exports
-* BLOB handling
-* temporary in-memory processing
-* integrations
-
-So if the exam asks how Business Central normally reads or writes content, the answer is often:
-
-* use `InStream` / `OutStream`
-
----
-
-### 8. Typical developer scenario
-
-Suppose you generate a CSV export in memory and want the user to download it.
-
-Typical flow:
-
-1. create an `OutStream`
-2. write content into `Temp Blob`
-3. create an `InStream`
-4. call `DownloadFromStream`
-
-This is a classic AL stream-based export pattern.
-
----
-
-### 9. Most important rules and practices
-
-* Use `OutStream` to write content.
-* Use `InStream` to read content.
-* Use `Temp Blob` as the standard temporary stream container.
-* Use `DownloadFromStream` for generated downloads.
-* Think in streams rather than physical files when working inside AL.
-
----
-
-### 10. Common pitfalls
-
-#### Pitfall 1
-
-Confusing read and write direction
-
-* `InStream` reads
-* `OutStream` writes
-
-#### Pitfall 2
-
-Thinking you always need a physical temp file
-
-* `Temp Blob` often removes that need
-
-
-## Exam summary
-
-Remember:
-
-* `InStream` reads; `OutStream` writes.
-* `Temp Blob` is the common temporary stream container.
-* `DownloadFromStream` is used for file download from generated content.
-* Streams are the standard AL abstraction for moving file/blob content around.
-
-### Possible exam questions
-
-* What is the difference between `InStream` and `OutStream`?
-* Why is `Temp Blob` commonly used together with streams?
-* What does `DownloadFromStream` do?
-
 ---
 
 ## 19. FlowField
