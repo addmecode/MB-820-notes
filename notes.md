@@ -3526,44 +3526,76 @@ This is why uninstall questions are often really migration-sequencing questions.
 
 ### 1. Why these values matter
 Three manifest values are easy to confuse:
-- `platform`
-- `application`
-- `runtime`
+* `platform` = the minimum Business Central platform/system version that the extension needs
+* `application` = the minimum base application version that the extension depends on
+* `runtime` = the AL runtime version that defines which language/runtime capabilities the extension uses
 
-They are related, but not identical.
+Example values:
 
-### 2. `platform`
-This represents minimum platform/system compatibility.
+* `platform`: `"25.0.0.0"`
+* `application`: `"25.0.0.0"`
+* `runtime`: `"14.0"`
 
-### 3. `application`
-This represents the minimum Base Application version your extension depends on.
+How to think about them:
 
-### 4. `runtime`
-This represents the AL runtime/language feature level used by the project.
+`platform`
 
-### 5. Key distinction
-`runtime` is not the same as `application`.
+* relates to the technical platform layer
+* matters when your app depends on capabilities provided by a certain BC platform version
+* example scenario: you use a platform capability introduced in a newer release, so the app cannot run on older platform versions
 
-- `application` = base app compatibility
-- `runtime` = AL/runtime feature compatibility
+`application`
+
+* relates to the base application your extension builds on
+* matters when you reference objects, fields, enums, or behaviors from a specific Base Application version
+* example scenario: your app depends on a table field added in BC application version `25.0.0.0`, so older application versions are not enough
+
+`runtime`
+
+* relates to AL compiler/runtime features
+* controls which AL language features and metadata behavior your extension can use
+* example scenario: you want to use a newer AL/runtime feature, so you increase `runtime`
+
+Typical usage scenarios:
+
+* increase `runtime` when you need newer AL features
+* increase `application` when you depend on newer base app objects or changes
+* increase `platform` when you depend on newer platform/system behavior
+
+Practical vendor scenario:
+
+Assume you deliver one extension to three customers on BC `23`, `24`, and `25`.
+
+Can you keep one extension version built for BC `23`?
+
+Yes, but only if:
+
+* the extension uses a `runtime`, `platform`, and `application` level that is compatible with BC `23`
+* the code does not depend on objects or features introduced only in BC `24` or `25`
+
+In that case, one package targeting BC `23` can often also run on BC `24` and `25`, because newer versions are usually backward compatible with apps built for older supported versions.
+
+But you cannot do this if:
+
+* you use a newer AL feature that requires a higher `runtime`
+* you reference a field, enum, event, or API that exists only in BC `24` or `25`
+* you rely on a platform behavior that was introduced after BC `23`
+
+Then you typically need:
+
+* separate app versions/builds for BC `23`, `24`, and `25`, or
+* at least a separate build for the older line and another for newer lines
+
+Simple rule:
+
+* one extension package for the lowest version is possible only if you intentionally develop to the lowest common denominator
+* if you want to use newer features from BC `24` or `25`, one BC `23` package is no longer enough
+
 
 ### 6. Why this matters
 A newer runtime can unlock newer AL features, but it can also make the app incompatible with older Business Central versions.
 
 ---
-
-### 7. How to think about these values together
-
-These three values describe different compatibility layers:
-
-* `platform` = system/platform layer
-* `application` = base application layer
-* `runtime` = AL language/runtime layer
-
-So when the exam asks about compatibility, the key is to identify **which layer** is being discussed.
-
----
-
 ### 8. Typical developer scenario
 
 Suppose your extension uses a newer AL feature introduced in a newer runtime.
@@ -3587,45 +3619,6 @@ That is why runtime choice is both a feature decision and a compatibility decisi
 * Use `application` to think about dependency on the Base Application.
 * Use `platform` to think about platform/system compatibility.
 * Raising compatibility requirements can reduce the range of target environments.
-
----
-
-### 10. Common pitfalls
-
-#### Pitfall 1
-
-Treating `runtime` as if it were the same as application version
-
-* it is not
-
-#### Pitfall 2
-
-Changing `runtime` without understanding target environment compatibility
-
-* newer runtime can exclude older BC targets
-
-#### Pitfall 3
-
-Thinking all version-like fields in `app.json` mean the same thing
-
-* they operate at different levels
-
-
-## Exam summary
-
-Remember:
-
-* `platform` = system/platform compatibility.
-* `application` = base app compatibility.
-* `runtime` = AL runtime feature level.
-* `runtime` controls AL feature compatibility, not base app dependency directly.
-
-### Possible exam questions
-
-* What is the difference between `platform`, `application`, and `runtime`?
-* Which manifest property controls AL language/runtime feature compatibility?
-* Why can increasing `runtime` affect which BC versions the app supports?
-* Why is `application` not the same thing as `runtime`?
 
 ---
 
