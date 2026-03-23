@@ -3520,46 +3520,6 @@ This is why uninstall questions are often really migration-sequencing questions.
 * Check dependencies before uninstall.
 * Treat data impact as the main risk.
 * Validate uninstall behavior in sandbox first.
-
----
-
-### 11. Common pitfalls
-
-#### Pitfall 1
-
-Assuming uninstall is part of a normal version upgrade
-
-* usually it is not
-
-#### Pitfall 2
-
-Ignoring dependent extensions
-
-* dependency chains can block uninstall or break the solution after uninstall
-
-#### Pitfall 3
-
-Focusing only on the package and forgetting the data
-
-* data continuity is often the real challenge
-
-
-## Exam summary
-
-Remember:
-
-* Upgrade and uninstall are different actions.
-* In a normal upgrade, you upgrade the app; you do not uninstall the old version first.
-* Dependency and data impact are the main blockers for uninstall.
-* Uninstall should be validated in sandbox before production.
-
-### Possible exam questions
-
-* Why is uninstall a different action from upgrade?
-* What kinds of dependencies can block uninstalling an extension?
-* Why should uninstall behavior be tested in sandbox first?
-* Why is uninstall usually more of a data/dependency question than a packaging question?
-
 ---
 
 ## 12. Platform and Runtime in app.json
