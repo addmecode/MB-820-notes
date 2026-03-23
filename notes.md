@@ -3659,37 +3659,6 @@ If by this topic you meant Microsoft Entra application registration, then that i
 
 ---
 
-### 7. How to recognize the difference in practice
-
-Ask yourself:
-
-* where does most of the business value live?
-* where does the user spend most of their time?
-* is BC the main application, or mainly an integration endpoint?
-
-If BC is the main application and the extension adds real BC functionality:
-
-* that points toward an add-on app
-
-If BC mainly exchanges data with an external platform where the main value lives:
-
-* that points toward a connect app
-
----
-
-### 8. Why the distinction matters for publishers
-
-This topic matters because app classification influences:
-
-* AppSource positioning
-* expectations around functionality and readiness
-* support assumptions
-* how the solution is described to customers
-
-So this is not mainly an AL syntax topic. It is a product/readiness topic.
-
----
-
 ### 9. Typical developer scenario
 
 Example 1:
@@ -3707,54 +3676,6 @@ Example 2:
 This is typically:
 
 * connect app
-
----
-
-### 10. Most important rules and practices
-
-* Think of this topic as AppSource/product classification.
-* Identify where the main business value lives.
-* If BC is the main working application, think add-on app.
-* If BC mainly integrates with an external service, think connect app.
-
----
-
-### 11. Common pitfalls
-
-#### Pitfall 1
-
-Treating this as an AL syntax topic
-
-* it is mainly a classification/readiness topic
-
-#### Pitfall 2
-
-Assuming every app with an external integration is automatically a connect app
-
-* many add-on apps also integrate with other systems
-
-#### Pitfall 3
-
-Ignoring where the main business process actually lives
-
-* that is usually the best clue
-
-
-## Exam summary
-
-Remember:
-
-* Add-on app = BC-centered functionality.
-* Connect app = external-service-centered integration app.
-* The distinction is mainly about product/readiness classification, not AL syntax.
-
-### Possible exam questions
-
-* What is the practical difference between a connect app and an add-on app?
-* Why does this distinction matter in AppSource scenarios?
-* How can you tell whether the main value of the solution lives in BC or outside BC?
-* Why is this topic more about product classification than coding syntax?
-
 ---
 
 ## 14. Test Codeunit
