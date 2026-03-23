@@ -3703,14 +3703,33 @@ BC tests often validate more than pure “unit” logic. They can cover:
 `TestIsolation` controls rollback behavior between tests.
 
 Values:
-- `Disabled`
-- `Codeunit`
-- `Function`
-
-Meaning:
 - `Disabled`: no automatic rollback
 - `Codeunit`: rollback after the codeunit scope
 - `Function`: rollback after each test function
+
+Where it is set:
+
+`TestIsolation` is set as a **property on a test runner codeunit**, not on a normal test method.
+
+Example:
+
+```al
+codeunit 50150 "My Test Runner"
+{
+  Subtype = TestRunner;
+  TestIsolation = Function;
+
+  trigger OnRun()
+  begin
+    Codeunit.Run(Codeunit::"My Feature Tests");
+  end;
+}
+```
+
+So the practical rule is:
+
+* `TestIsolation` belongs to the `TestRunner`
+* it controls rollback behavior for the tests that the runner executes
 
 ### 4. Transaction model
 You should also know:
@@ -3720,6 +3739,130 @@ You should also know:
 
 These affect how the test runs in transaction terms.
 
+Where it is set:
+
+`TransactionModel` is set as an **attribute on a test method** inside a `Subtype = Test` codeunit.
+
+Example:
+
+```al
+codeunit 50151 "My Feature Tests"
+{
+  Subtype = Test;
+
+  [Test]
+  [TransactionModel(TransactionModel::AutoRollback)]
+  procedure CreateCustomer_ShouldNotPersistData()
+  begin
+  end;
+}
+```
+
+What the values mean:
+
+* `AutoRollback` -> changes from that test method are rolled back automatically at the end of the method
+* `AutoCommit` -> changes are committed at the end of the method; this is also the transaction model to use when the tested code path contains `COMMIT`
+* `None` -> no write transaction is opened for the test method; writes fail, and the behavior is closer to real client interactions
+
+How it differs from `TestIsolation`:
+
+* `TransactionModel` works at the **individual test method** level
+* `TestIsolation` works at the **test runner / group of tests** level
+
+So:
+
+* `TransactionModel` controls how one test method uses transactions
+* `TestIsolation` controls when database changes are rolled back between tests
+
+Simple comparison:
+
+* `TransactionModel` = transaction behavior of one test
+* `TestIsolation` = rollback boundary between many tests
+
+What if you use `TestIsolation = Function` and `TransactionModel = AutoCommit`?
+
+They do **not** actually contradict each other.
+
+Why:
+
+* `TransactionModel::AutoCommit` says that the test method itself commits its transaction when it finishes
+* `TestIsolation = Function` says that after each test function, the test runner rolls back all database changes made by that function
+
+So the practical result is:
+
+* `AutoCommit` does not mean "Business Central injects only one commit at the end and nothing else"
+* it means the test runs in the commit-capable transaction model, so code paths that contain explicit `COMMIT` can be tested
+* and, in addition, the method scope is committed at the end
+* after the test function ends, `TestIsolation = Function` can still restore database state for isolation
+
+Yes. With `TestIsolation = Function`, the data can still be rolled back even if `AutoCommit` or an explicit `COMMIT` was used inside the test flow.
+
+That is the key point of `TestIsolation`:
+
+* it isolates tests at the runner level
+* and it can roll back database changes made by the test function, including changes that were explicitly committed during that function
+
+So in practice:
+
+* `AutoCommit` lets the code path behave like real commit-based logic
+* `TestIsolation = Function` still cleans up the database after that test finishes
+
+Example use case:
+
+Suppose the production code posts a document and contains an explicit `COMMIT`, because later logic depends on the committed state.
+
+In the test:
+
+* you want to execute the real posting flow
+* so you choose `TransactionModel::AutoCommit`
+* but you do not want posted test data to remain in the database after the test
+* so the test runner uses `TestIsolation = Function`
+
+Example:
+
+```al
+codeunit 50152 "Sales Posting Tests"
+{
+  Subtype = Test;
+
+  [Test]
+  [TransactionModel(TransactionModel::AutoCommit)]
+  procedure PostSalesOrder_ShouldCreatePostedInvoice()
+  var
+    SalesHeader: Record "Sales Header";
+  begin
+    CreateSalesOrder(SalesHeader);
+    PostSalesOrder(SalesHeader); // posting flow may require COMMIT
+    AssertPostedInvoiceExists(SalesHeader."No.");
+  end;
+}
+
+codeunit 50153 "Sales Test Runner"
+{
+  Subtype = TestRunner;
+  TestIsolation = Function;
+
+  trigger OnRun()
+  begin
+    Codeunit.Run(Codeunit::"Sales Posting Tests");
+  end;
+}
+```
+
+Meaning:
+
+* the tested code path can contain explicit `COMMIT`
+* the method scope is committed at the end because of `AutoCommit`
+* after that one test finishes, isolation removes the created test data before the next test starts
+
+This is exactly why Microsoft documents `TestIsolation` as a way to clean up tests that use `AutoCommit`.
+
+Simple rule:
+
+* use `AutoRollback` when the tested code does not need `COMMIT`
+* use `AutoCommit` when the tested code does need `COMMIT`
+* add `TestIsolation = Function` when you still want clean rollback between tests
+
 ### 5. `CommitBehavior`
 `CommitBehavior` controls explicit `COMMIT` usage inside scope. It helps keep tests deterministic.
 
@@ -3727,21 +3870,156 @@ Important nuance:
 - it affects explicit `COMMIT`
 - it does not affect implicit commits done by `Codeunit.Run`
 
+Where it is set:
+
+`CommitBehavior` is set as a **method attribute**.
+
+Example:
+
+```al
+[CommitBehavior(CommitBehavior::Ignore)]
+local procedure RunTestLogic()
+begin
+end;
+```
+
+Important values:
+
+* `CommitBehavior::Ignore` -> explicit `COMMIT` calls inside the method scope are ignored
+* `CommitBehavior::Error` -> explicit `COMMIT` calls inside the method scope raise an error
+
+Practical use:
+
+* use `Ignore` when you want to protect a test flow from explicit commits without failing immediately
+* use `Error` when you want the test to fail as soon as code tries to commit
+
+Remember:
+
+* this applies to the current method scope
+* nested methods can only become more restrictive, not less restrictive
+* implicit commit behavior from `Codeunit.Run` is not blocked by this attribute
+
+
 ### 6. `ErrorBehavior`
 `ErrorBehavior::Collect` allows collectible errors to be gathered instead of stopping at the first error.
 
+What it means:
+
+Normally, AL stops on the first error.
+
+With `[ErrorBehavior(ErrorBehavior::Collect)]` on a method:
+
+* collectible errors are gathered during the method scope
+* execution continues instead of stopping on the first collectible error
+* at the end, you should inspect and handle the collected errors yourself
+
+Important nuance:
+
+* only `collectible` errors are gathered
+* if you leave collected errors unhandled, the system ends with an aggregated error message
+
+Typical use case:
+
+* validate many fields or business rules
+* gather all problems
+* show the user one combined result instead of failing one-by-one
+
+Example AL code:
+
+```al
+[ErrorBehavior(ErrorBehavior::Collect)]
+local procedure ValidateCustomerData(Customer: Record Customer)
+var
+  CollectedErrors: List of [ErrorInfo];
+  Err: ErrorInfo;
+begin
+  if Customer.Name = '' then
+    Error(ErrorInfo.Create('Customer name is required.', true, Customer, Customer.FieldNo(Name)));
+
+  if Customer."Post Code" = '' then
+    Error(ErrorInfo.Create('Post Code is required.', true, Customer, Customer.FieldNo("Post Code")));
+
+  if Customer.City = '' then
+    Error(ErrorInfo.Create('City is required.', true, Customer, Customer.FieldNo(City)));
+
+  if HasCollectedErrors() then begin
+    CollectedErrors := GetCollectedErrors(true);
+    foreach Err in CollectedErrors do
+      Session.LogMessage(
+        'MYAPP-VALIDATION',
+        Err.Message(),
+        Verbosity::Warning,
+        DataClassification::SystemMetadata,
+        TelemetryScope::ExtensionPublisher);
+
+    Error('Customer validation failed. Multiple errors were collected.');
+  end;
+end;
+```
+
+What this example shows:
+
+* each validation error is created as collectible
+* the procedure keeps running and gathers all validation issues
+* at the end, the code reads the collected errors and handles them in one place
+
 ### 7. Page testing
 Common page test operations:
-- `Enabled()`
-- `Visible()`
-- `Invoke()`
-- `Trap()`
-
-Meaning:
 - `Enabled()`: is a control/action enabled
 - `Visible()`: is it visible
 - `Invoke()`: trigger action/control behavior
 - `Trap()`: capture the next page opening in a controlled UI test flow
+
+Example AL code:
+
+```al
+codeunit 50154 "Customer Page Tests"
+{
+  Subtype = Test;
+
+  [Test]
+  procedure CustomerCard_ActionAndVisibility_Test()
+  var
+    CustomerCard: TestPage "Customer Card";
+    CustomerList: TestPage "Customer List";
+  begin
+    CustomerList.OpenView();
+
+    CustomerList.First();
+    CustomerList."No.".DrillDown();
+
+    CustomerCard.OpenView();
+
+    Assert.IsTrue(CustomerCard.Name.Visible(), 'Name field should be visible.');
+    Assert.IsTrue(CustomerCard."Phone No.".Enabled(), 'Phone No. should be editable.');
+
+    CustomerCard."Statistics".Invoke();
+    CustomerCard.Close();
+  end;
+
+  [Test]
+  procedure CustomerStatistics_PageCanBeTrapped()
+  var
+    CustomerCard: TestPage "Customer Card";
+    CustomerStatistics: TestPage "Customer Statistics";
+  begin
+    CustomerStatistics.Trap();
+
+    CustomerCard.OpenView();
+    CustomerCard.First();
+    CustomerCard."Statistics".Invoke();
+
+    Assert.IsTrue(CustomerStatistics.Balance.Visible(), 'Balance should be visible on statistics page.');
+  end;
+}
+```
+
+What this example shows:
+
+* `Visible()` checks whether a control is shown
+* `Enabled()` checks whether the user can interact with the control
+* `Invoke()` triggers an action
+* `Trap()` captures the next page that is opened by the UI flow
 
 ### 8. Handler methods
 Common handlers:
@@ -3751,8 +4029,70 @@ Common handlers:
 - `ModalPageHandler`
 - `ReportHandler`
 
+What they are:
+
+Handler methods are special test methods that simulate UI interaction during automated tests.
+
+You use them when the code under test would normally open UI or require user input, for example:
+
+* showing a `Message`
+* asking a `Confirm`
+* opening a page
+* opening a modal page
+* running a report request page
+
 Why they matter:
-- automated tests must not wait for real user interaction
+
+* automated tests should not wait for real user interaction
+* handlers let the test intercept that interaction and respond programmatically
+
+What each one is for:
+
+* `MessageHandler` -> handles `Message(...)`
+* `ConfirmHandler` -> handles `Confirm(...)`
+* `PageHandler` -> handles normal page interaction
+* `ModalPageHandler` -> handles modal page interaction
+* `ReportHandler` -> handles report execution/request page interaction
+
+Example AL code:
+
+```al
+codeunit 50155 "Sales Confirmation Tests"
+{
+  Subtype = Test;
+
+  [Test]
+  [HandlerFunctions('MyConfirmHandler,MyMessageHandler')]
+  procedure Posting_ShouldAskConfirmation_AndShowMessage()
+  var
+    SalesHeader: Record "Sales Header";
+  begin
+    CreateSalesOrder(SalesHeader);
+    RunPostingThatShowsConfirmAndMessage(SalesHeader);
+  end;
+
+  [ConfirmHandler]
+  procedure MyConfirmHandler(Question: Text[1024]; var Reply: Boolean)
+  begin
+    Reply := true;
+  end;
+
+  [MessageHandler]
+  procedure MyMessageHandler(Message: Text[1024])
+  begin
+  end;
+}
+```
+
+Example idea for page handlers:
+
+* use `PageHandler` when the code opens a normal page and you want to inspect or interact with it
+* use `ModalPageHandler` when the code opens a lookup/setup/dialog page that behaves modally
+
+Simple rule:
+
+* handler methods replace user interaction during the test
+* the `[HandlerFunctions(...)]` attribute tells the test which handlers are active
 
 ### 9. Good practices
 - make tests independent
@@ -3779,68 +4119,6 @@ So AL testing is often a mix of:
 * unit-like logic testing
 * application behavior testing
 * workflow and UI-assisted testing
-
-That is why concepts like test pages and handler methods are so important.
-
----
-
-### 11. `TestIsolation` vs transaction model
-
-These two ideas are related, but not identical.
-
-#### `TestIsolation`
-
-Controls rollback scope between tests.
-
-It answers:
-
-* when should test data be rolled back?
-
-#### `TransactionModel`
-
-Controls transactional behavior of the test execution itself.
-
-It answers:
-
-* how should the test operate in transaction terms?
-
-So:
-
-* `TestIsolation` is about isolation between tests
-* `TransactionModel` is about transaction behavior during test execution
-
----
-
-### 12. Why `CommitBehavior` matters
-
-Tests can become unstable when application code performs explicit `COMMIT` unexpectedly.
-
-`CommitBehavior` helps control that.
-
-Very important nuance:
-
-* it affects explicit `COMMIT`
-* it does **not** affect implicit commits performed by `Codeunit.Run`
-
-That nuance is exactly the kind of detail MB-820 likes to test.
-
----
-
-### 13. Why handler methods matter so much
-
-Automated tests must run without a human clicking dialogs.
-
-That is why handler methods exist.
-
-They let tests intercept things like:
-
-* message dialogs
-* confirms
-* modal pages
-* reports
-
-Without handlers, many realistic Business Central tests would block and fail to run unattended.
-
 ---
 
 ### 14. Typical developer scenario
@@ -3871,35 +4149,6 @@ This is much closer to real BC testing than a tiny “assert one method result�
 * Prefer deterministic setup and assertions.
 * Test business behavior, not only isolated helper methods.
 
----
-
-### 16. Common pitfalls
-
-#### Pitfall 1
-
-Confusing `TestIsolation` with `TransactionModel`
-
-* they are related but solve different problems
-
-#### Pitfall 2
-
-Assuming `CommitBehavior` controls every kind of commit
-
-* it does not affect implicit commits from `Codeunit.Run`
-
-#### Pitfall 3
-
-Writing tests that depend on previous tests
-
-* that makes the suite brittle and unreliable
-
-#### Pitfall 4
-
-Forgetting handler methods for dialogs/pages
-
-* automated test execution may block or fail
-
-
 ## Exam summary
 
 Remember:
@@ -3909,21 +4158,55 @@ Remember:
 * `CommitBehavior` controls explicit commits.
 * Page testing and handler methods are core parts of BC test automation.
 * `TestIsolation` and `TransactionModel` are related, but not the same concept.
-
-### Possible exam questions
-
-* What is the purpose of `TestIsolation`?
-* What is the difference between `CommitBehavior` and `TransactionModel`?
-* Why are handler methods important in Business Central tests?
-* Why is `Codeunit.Run` an important nuance when thinking about commit behavior?
-* Why are BC tests often broader than classic isolated unit tests?
-
 ---
 
 ## 15. Query Object
 
 ### 1. What it is
 A query object is a read-only AL object for efficient data retrieval, especially when joins or aggregations are needed.
+
+Example AL code:
+
+```al
+query 50100 "Customer Sales Summary"
+{
+  QueryType = Normal;
+
+  elements
+  {
+    dataitem(Customer; Customer)
+    {
+      column(CustomerNo; "No.")
+      {
+      }
+      column(CustomerName; Name)
+      {
+      }
+
+      dataitem("Sales Header"; "Sales Header")
+      {
+        DataItemLink = "Sell-to Customer No." = Customer."No.";
+        SqlJoinType = LeftOuterJoin;
+
+        column(DocumentType; "Document Type")
+        {
+        }
+        column(OrderCount; "No.")
+        {
+          Method = Count;
+        }
+      }
+    }
+  }
+}
+```
+
+What this example shows:
+
+* `Customer` is the parent dataitem
+* `Sales Header` is joined to it
+* columns define what the query returns
+* `Method = Count` shows simple aggregation
 
 ### 2. Why use it
 Query objects are useful for:
@@ -3940,13 +4223,6 @@ A query typically contains:
 - join definitions
 
 ### 4. Join types
-- `InnerJoin`
-- `LeftOuterJoin`
-- `RightOuterJoin`
-- `FullOuterJoin`
-- `CrossJoin`
-
-### 5. Meaning of joins
 - `InnerJoin`: only matched rows on both sides
 - `LeftOuterJoin`: all rows from left, matches from right if available
 - `RightOuterJoin`: opposite of left join
@@ -3956,6 +4232,8 @@ A query typically contains:
 ### 6. Using a query in code
 Typical pattern:
 ```al
+// Yes: apply filters such as SetRange/SetFilter before Open(),
+// because Open() starts the query with the current filter state.
 MyQuery.SetRange(Customer_No, '10000', '20000');
 MyQuery.Open();
 while MyQuery.Read() do begin
@@ -3999,76 +4277,6 @@ They are especially useful when the consumer needs a data set, not an interactiv
 
 ---
 
-### 10. Using joins correctly
-
-You should not just memorize join names. You should understand what they mean.
-
-For example:
-
-* `InnerJoin` only returns rows that match on both sides
-* `LeftOuterJoin` preserves all rows from the left side even when no match exists on the right
-
-This matters because query output shape depends directly on the join type.
-
-If the exam shows a join and asks why some rows disappear, the answer may be:
-
-* the join type filters them out
-
----
-
-### 11. Typical developer scenario
-
-Suppose you need an export of:
-
-* customer no.
-* customer name
-* salesperson code
-* total outstanding amount
-
-and the result must be:
-
-* read-only
-* efficient
-* integration/report friendly
-
-A query object is often better than:
-
-* building this as a page
-* manually looping several tables if a query structure fits
-
----
-
-### 12. Most important rules and practices
-
-* Use query objects for efficient read-only retrieval.
-* Prefer them over pages when UI behavior is not needed.
-* Understand the effect of join types on result shape.
-* Use them in reporting/export/integration scenarios where a read model is needed.
-* Remember that query objects do not modify data.
-
----
-
-### 13. Common pitfalls
-
-#### Pitfall 1
-
-Treating a query object like a page
-
-* it is not a UI object
-
-#### Pitfall 2
-
-Forgetting that query objects are read-only
-
-* they cannot be used to insert or modify data
-
-#### Pitfall 3
-
-Using the wrong join type
-
-* the output can silently exclude or include rows differently than expected
-
-
 ## Exam summary
 
 Remember:
@@ -4077,15 +4285,6 @@ Remember:
 * They support joins and are often better than pages for integration/report datasets.
 * Join behavior is controlled by `SqlJoinType`.
 * Query objects are data-retrieval objects, not UI objects.
-
-### Possible exam questions
-
-* Why is a query object often better than a page for reporting or integration reads?
-* What join types should you recognize for query objects?
-* Why can a query object not be used to insert or modify data?
-* How does join type affect the shape of the query result?
-* Why is a query object often a strong fit for export scenarios?
-
 ---
 
 ## 16. XmlPort for Data Export
