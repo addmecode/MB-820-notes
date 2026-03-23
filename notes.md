@@ -2656,61 +2656,59 @@ Important methods:
 
 You should know both the method names and their role.
 
----
+What each method does:
 
-### 5. What the methods do
+* `SetTables` -> defines the source table and the destination table for the transfer
+* `AddFieldValue` -> maps one source field to one destination field
+* `AddConstantValue` -> writes a fixed value into a destination field for every transferred row
+* `AddSourceFilter` -> limits which source rows are included in the transfer
+* `AddJoin` -> joins source and destination-related tables so data can be transferred based on related records
+* `CopyRows` -> inserts new destination rows based on the mapping
+* `CopyFields` -> updates fields in existing destination rows instead of inserting new rows
 
-#### `SetTables`
+Example AL code:
 
-Defines source and destination tables.
+```al
+codeunit 50130 "My App Upgrade"
+{
+  Subtype = Upgrade;
 
-#### `AddFieldValue`
+  trigger OnUpgradePerCompany()
+  begin
+    TransferLegacyCustomerData();
+  end;
 
-Maps a source field to a destination field.
+  local procedure TransferLegacyCustomerData()
+  var
+    Dt: DataTransfer;
+    LegacyCustomer: Record "Legacy Customer Buffer";
+    CustomerExtra: Record "Customer Extension Buffer";
+  begin
+    Dt.SetTables(Database::"Legacy Customer Buffer", Database::"Customer Extension Buffer");
+    Dt.AddFieldValue(LegacyCustomer.FieldNo("Customer No."), CustomerExtra.FieldNo("Customer No."));
+    Dt.AddFieldValue(LegacyCustomer.FieldNo("Legacy Group Code"), CustomerExtra.FieldNo("Customer Group Code"));
+    Dt.AddConstantValue(true, CustomerExtra.FieldNo("Migrated From Legacy"));
+    Dt.AddSourceFilter(LegacyCustomer.FieldNo(Blocked), '=%1', false);
+    Dt.CopyRows();
+  end;
+}
+```
 
-#### `AddConstantValue`
+What this example means:
 
-Sets a fixed value on a destination field for transferred rows.
+* `SetTables` says data moves from `Legacy Customer Buffer` to `Customer Extension Buffer`
+* `AddFieldValue` copies matching field values
+* `AddConstantValue` sets the same flag on all inserted rows
+* `AddSourceFilter` transfers only non-blocked source records
+* `CopyRows` inserts the new rows into the destination table
 
-#### `AddSourceFilter`
+Example idea for `CopyFields`:
 
-Filters the source rows before the transfer.
+* use `CopyFields` when destination rows already exist and you only want to update selected fields in them
 
-#### `AddJoin`
+Example idea for `AddJoin`:
 
-Defines how source and destination rows should be matched.
-
-#### `CopyRows`
-
-Copies or inserts rows into the destination.
-
-#### `CopyFields`
-
-Copies fields into already matching rows.
-
----
-
-### 6. `CopyRows` vs `CopyFields`
-
-This is a useful exam distinction.
-
-#### `CopyRows`
-
-Use when:
-
-* destination rows need to be created
-
-#### `CopyFields`
-
-Use when:
-
-* destination rows already exist
-* only field values should be copied into them
-
-So:
-
-* `CopyRows` = create/copy rows
-* `CopyFields` = copy fields into existing rows
+* use `AddJoin` when the transfer depends on related tables, for example when a legacy line table must be matched through a header or key relation before copying values
 
 ---
 
@@ -2780,29 +2778,6 @@ Interpretation:
 
 ---
 
-### 10. Common pitfalls
-
-#### Pitfall 1
-
-Trying to use `DataTransfer` for highly complex business logic
-
-* it is mainly for structural, bulk-oriented transfer
-
-#### Pitfall 2
-
-Confusing `CopyRows` with `CopyFields`
-
-* one creates rows
-* the other copies into existing matched rows
-
-#### Pitfall 3
-
-Assuming a bulk transfer automatically behaves like row-by-row validated business processing
-
-* transfer logic and business validation are not the same concern
-
----
-
 ## Exam summary
 
 Remember:
@@ -2812,15 +2787,6 @@ Remember:
 * Important methods include `SetTables`, `AddFieldValue`, `AddConstantValue`, `AddSourceFilter`, `AddJoin`, `CopyRows`, and `CopyFields`.
 * `CopyRows` inserts/copies rows; `CopyFields` copies values into existing matched rows.
 * It is much faster than record-by-record loops when the mapping is simple.
-
-### Possible exam questions
-
-* When is `DataTransfer` a better choice than looping through records in AL?
-* What is the difference between `CopyRows` and `CopyFields`?
-* Why is `DataTransfer` associated mainly with migration scenarios?
-* What does `AddConstantValue` do?
-* When should you avoid `DataTransfer` and use procedural AL instead?
-
 ---
 
 ## 9. Debugging Types
