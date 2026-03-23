@@ -4805,97 +4805,30 @@ Use it when:
 - you want freedom to refactor later
 
 ### 3. `protected`
-`protected` is for controlled access in extension/inheritance-like designs. It allows more access than an internal/private implementation detail, but less than a broad public contract.
+`protected` has a narrower meaning in AL than in many OOP languages.
 
-### 4. Practical rule
-Use the narrowest visibility that still supports the intended extensibility model.
+Exact visibility:
 
----
+* for **table fields**, `protected` means the field can be accessed only in:
+* the same table
+* table extensions of that table
 
-### 5. Why access modifiers matter in extensions
+So for table fields:
 
-Access modifiers directly affect:
+* `public` -> any code can access it
+* `internal` -> only the same extension/module can access it
+* `local` -> only the same table or table extension where the field is declared
+* `protected` -> the table and its table extensions can access it
 
-* encapsulation
-* extensibility
-* breaking-change risk
-* size of the public API surface
+There is also the `protected var` concept:
 
-If too much is exposed publicly, other extensions may start depending on implementation details that were never meant to be stable.
+* protected variables can be shared between an object and its extensions, for example a page and its page extensions, or a table and its table extensions
 
----
+So the safest way to remember `protected` is:
 
-### 6. Why `internal` is so useful
-
-`internal` is one of the best tools for keeping a clean extension boundary.
-
-Use it when:
-
-* a member should only be available inside the same extension/module
-* you do not want dependent apps to rely on it
-* you want freedom to refactor later
-
-This is especially important in Business Central because published API surface becomes harder to change later.
-
----
-
-### 7. Why `protected` exists
-
-`protected` is useful when you want:
-
-* controlled access for extension/inheritance-like scenarios
-* more openness than a pure implementation detail
-* less exposure than a broad public contract
-
-So it is about controlled extensibility, not unrestricted exposure.
-
----
-
-### 8. Typical developer scenario
-
-Suppose you have helper logic that should only be reused inside your own extension.
-
-Best choice:
-
-* `internal`
-
-If you are designing a controlled extensibility pattern where selected logic should be available to derived or related implementations:
-
-* `protected` may be appropriate
-
----
-
-### 9. Common pitfalls
-
-#### Pitfall 1
-
-Making everything public/global by default
-
-* dependent apps may start relying on internal implementation details
-
-#### Pitfall 2
-
-Using broader visibility than necessary
-
-* future refactoring becomes riskier
-
-
-## Exam summary
-
-Remember:
-
-* `internal` restricts access to the same extension/module.
-* `protected` is for controlled extension-oriented access.
-* Narrow visibility reduces future breaking changes.
-* Access modifiers are part of compatibility and extensibility design, not only syntax.
-
-### Possible exam questions
-
-* What is the difference between `internal` and `protected`?
-* Why is reducing public API surface important for extension evolution?
-* When is `internal` the safer default choice?
-
----
+* it is for extension-aware visibility
+* it exposes members to the base object and its extensions
+* it is not a general "visible to subclasses everywhere" modifier like in C# or Java
 
 ## 21. KQL for Application Insights
 
