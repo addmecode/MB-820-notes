@@ -2259,7 +2259,60 @@ Important consequence:
 * `DataVersion` does **not** come from `app.json`
 * it is read from `ModuleInfo`
 
-<!-- todo: jakie wartosci moga miec te parametry? podaj przyklady sytuacji uzycia dla kazdego z nich -->
+What values can they have:
+
+Both `AppVersion` and `DataVersion` are version values, for example:
+
+* `1.0.0.0`
+* `2.3.0.0`
+* `5.1.12.0`
+
+So they are not free text labels. They represent application version numbers.
+
+How to think about `AppVersion`:
+
+* it is the version of the extension package currently being installed or upgraded to
+* in practice, this usually matches the version from the new `app.json`
+
+Example usage of `AppVersion`:
+
+* log which package version is currently being deployed
+* branch logic depending on the new target version
+* verify that the expected package version is now active
+
+Example situation:
+
+* old installed data is `2.0.0.0`
+* you deploy extension package `3.0.0.0`
+* `AppVersion = 3.0.0.0`
+
+How to think about `DataVersion`:
+
+* it is the version that the tenant data was last successfully upgraded to
+* it tells you the starting point of the current upgrade
+
+Example usage of `DataVersion`:
+
+* decide whether a migration step must run
+* detect upgrades from very old versions
+* block unsupported upgrade jumps
+
+Example situation:
+
+* tenant data still reflects version `2.0.0.0`
+* new package being installed is `3.0.0.0`
+* `DataVersion = 2.0.0.0`
+* `AppVersion = 3.0.0.0`
+
+That is the classic upgrade case:
+
+* `AppVersion` = where the app is going
+* `DataVersion` = where the tenant data is coming from
+
+So in real upgrade logic:
+
+* use `AppVersion` when you care about the new target package version
+* use `DataVersion` when you care about what migrations are still required
 
 ---
 
@@ -2275,7 +2328,39 @@ Typical scenarios:
 
 So it is app/module metadata, not business data.
 
-<!-- todo: podaj przyklad -->
+Example:
+
+Suppose your extension depends on another app that changed its data model in version `3.0.0.0`.
+
+During upgrade, you want to choose the correct migration logic:
+
+* if dependency version is lower than `3.0.0.0`, use the old mapping
+* if dependency version is `3.0.0.0` or higher, use the new mapping
+
+Example AL idea:
+
+```al
+local procedure CheckDependencyVersion()
+var
+  MyModuleInfo: ModuleInfo;
+  DependencyInfo: ModuleDependencyInfo;
+begin
+  NavApp.GetCurrentModuleInfo(MyModuleInfo);
+
+  foreach DependencyInfo in MyModuleInfo.Dependencies() do
+    if DependencyInfo.Name() = 'Base Integration App' then
+      if DependencyInfo.AppVersion() < Version.Create(3, 0, 0, 0) then
+        MigrateUsingOldDependencyModel()
+      else
+        MigrateUsingNewDependencyModel();
+end;
+```
+
+What this example shows:
+
+* you inspect dependencies of the current module
+* you find the relevant dependency
+* you choose the upgrade path based on the dependency version
 
 ---
 
@@ -2291,7 +2376,75 @@ It can support:
 
 It is supportive metadata, not the actual migration mechanism.
 
-<!-- todo: podaj jakie moze miec wartosci, jak sie stosuje. Przykladowy kod -->
+Main methods and returned values:
+
+* `SessionInformation.SqlRowsRead()` -> returns `BigInteger`
+* `SessionInformation.SqlStatementsExecuted()` -> returns `BigInteger`
+* `SessionInformation.Callstack()` -> returns `Text`
+* `SessionInformation.AITokensUsed()` -> returns `BigInteger`
+
+How it is used:
+
+* compare SQL counters before and after a routine
+* detect whether a change caused too many SQL statements
+* log the current call stack for diagnostics
+* observe AI token usage in sessions that use AI capabilities
+
+Typical upgrade/performance usage:
+
+* take a baseline before migration logic
+* run the migration
+* measure how many SQL statements or rows were consumed
+* use the result for troubleshooting or regression checks
+
+Example AL code:
+
+```al
+local procedure RunMigrationWithDiagnostics()
+var
+  StartSqlStatements: BigInteger;
+  EndSqlStatements: BigInteger;
+  StartSqlRows: BigInteger;
+  EndSqlRows: BigInteger;
+begin
+  StartSqlStatements := SessionInformation.SqlStatementsExecuted();
+  StartSqlRows := SessionInformation.SqlRowsRead();
+
+  MigrateLegacyData();
+
+  EndSqlStatements := SessionInformation.SqlStatementsExecuted();
+  EndSqlRows := SessionInformation.SqlRowsRead();
+
+  Session.LogMessage(
+    'MYAPP-UPG-SESSIONINFO',
+    StrSubstNo(
+      'Migration diagnostics. SQL statements: %1, SQL rows read: %2',
+      EndSqlStatements - StartSqlStatements,
+      EndSqlRows - StartSqlRows),
+    Verbosity::Normal,
+    DataClassification::SystemMetadata,
+    TelemetryScope::ExtensionPublisher);
+end;
+```
+
+Example diagnostic use of call stack:
+
+```al
+local procedure LogCurrentCallstack()
+begin
+  Session.LogMessage(
+    'MYAPP-CALLSTACK',
+    SessionInformation.Callstack(),
+    Verbosity::Verbose,
+    DataClassification::SystemMetadata,
+    TelemetryScope::ExtensionPublisher);
+end;
+```
+
+Simple rule:
+
+* use `SessionInformation` to observe what the session is doing
+* do not use it as the decision source for business migration rules
 
 ---
 
@@ -2312,7 +2465,81 @@ A proper upgrade path can be:
 
 That is exactly what an upgrade codeunit is for.
 
-<!-- todo: podaj kod do tego przykladu -->
+Example AL code:
+
+```al
+codeunit 50120 "My App Upgrade"
+{
+  Subtype = Upgrade;
+
+  trigger OnCheckPreconditionsPerCompany()
+  begin
+    CheckLegacySetupData();
+  end;
+
+  trigger OnUpgradePerCompany()
+  begin
+    MigrateLegacySetup();
+  end;
+
+  trigger OnValidateUpgradePerCompany()
+  begin
+    ValidateMigratedSetup();
+  end;
+
+  local procedure CheckLegacySetupData()
+  var
+    LegacySetup: Record "Sales & Receivables Setup";
+  begin
+    if LegacySetup.Get() then
+      if LegacySetup."Legacy Posting Mode" = '' then
+        Error('Legacy Posting Mode must contain a value before upgrade.');
+  end;
+
+  local procedure MigrateLegacySetup()
+  var
+    LegacySetup: Record "Sales & Receivables Setup";
+    NewSetup: Record "My App Setup";
+  begin
+    if not LegacySetup.Get() then
+      exit;
+
+    if not NewSetup.Get() then begin
+      NewSetup.Init();
+      NewSetup.Insert();
+    end;
+
+    case LegacySetup."Legacy Posting Mode" of
+      'AUTO':
+        NewSetup."Posting Mode" := NewSetup."Posting Mode"::Automatic;
+      'MANUAL':
+        NewSetup."Posting Mode" := NewSetup."Posting Mode"::Manual;
+      else
+        Error('Unsupported legacy posting mode: %1', LegacySetup."Legacy Posting Mode");
+    end;
+
+    NewSetup."Validation Enabled" := true;
+    NewSetup.Modify();
+  end;
+
+  local procedure ValidateMigratedSetup()
+  var
+    NewSetup: Record "My App Setup";
+  begin
+    if not NewSetup.Get() then
+      Error('My App Setup was not created during upgrade.');
+
+    if NewSetup."Posting Mode" = NewSetup."Posting Mode"::" " then
+      Error('Posting Mode was not migrated correctly.');
+  end;
+}
+```
+
+What this example shows:
+
+* `OnCheckPreconditionsPerCompany()` verifies that old data is usable
+* `OnUpgradePerCompany()` creates the new setup record and maps the old field to the new enum
+* `OnValidateUpgradePerCompany()` confirms that migration produced a valid result
 
 ---
 
