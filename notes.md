@@ -4292,6 +4292,45 @@ Remember:
 ### 1. What it is
 `XmlPort` is an AL object for structured data import/export. Despite the name, it is not only about XML in the narrow sense; it can also support text-based structured scenarios.
 
+Example AL code:
+
+```al
+xmlport 50100 "Export Customers"
+{
+  Direction = Export;
+  Format = Xml;
+
+  schema
+  {
+    textelement(Customers)
+    {
+      tableelement(Customer; Customer)
+      {
+        fieldelement(No; Customer."No.")
+        {
+        }
+        fieldelement(Name; Customer.Name)
+        {
+        }
+        fieldelement(City; Customer.City)
+        {
+        }
+        fieldelement(BalanceLCY; Customer."Balance (LCY)")
+        {
+        }
+      }
+    }
+  }
+}
+```
+
+What this example shows:
+
+* `Direction = Export` means the XmlPort is used to send data out
+* `textelement` defines the XML structure/container
+* `tableelement` loops through records
+* `fieldelement` outputs specific fields from each record
+
 ### 2. Typical use cases
 - export structured data to a file
 - import structured data from another system
@@ -4304,6 +4343,67 @@ Remember:
 - `textelement`
 - request page/filter options
 
+What they are:
+
+* `tableelement` -> binds part of the XmlPort structure to a table and iterates through its records
+* `fieldelement` -> maps one field from the current table record into the exported/imported structure
+* `textelement` -> defines a plain structural text/XML node that is not directly bound to a table field
+* request page/filter options -> let the user choose filters or parameters before import/export runs
+
+How to think about them:
+
+* `tableelement` = record loop
+* `fieldelement` = field mapping
+* `textelement` = structural/container node
+* request page/filter options = runtime selection input
+
+Example using all of them:
+
+```al
+xmlport 50101 "Export Filtered Customers"
+{
+  Direction = Export;
+  Format = Xml;
+
+  schema
+  {
+    textelement(Customers)
+    {
+      textelement(ExportInfo)
+      {
+        trigger OnBeforePassVariable()
+        begin
+          ExportInfo := 'Customer export generated from Business Central';
+        end;
+      }
+
+      tableelement(Customer; Customer)
+      {
+        RequestFilterFields = "No.", City;
+
+        fieldelement(No; Customer."No.")
+        {
+        }
+        fieldelement(Name; Customer.Name)
+        {
+        }
+        fieldelement(City; Customer.City)
+        {
+        }
+      }
+    }
+  }
+}
+```
+
+Where each element appears:
+
+* `textelement(Customers)` -> structural root node
+* `textelement(ExportInfo)` -> additional text node not bound directly to a table field
+* `tableelement(Customer; Customer)` -> record loop through the `Customer` table
+* `fieldelement(...)` -> outputs selected fields from each customer
+* `RequestFilterFields = "No.", City` -> request page/filter options for the user before export
+
 ### 4. Why XmlPorts still matter
 Not every integration is JSON over REST. Some systems still require:
 - XML
@@ -4314,77 +4414,6 @@ Not every integration is JSON over REST. Some systems still require:
 - keep schema explicit
 - avoid putting too much business logic directly in the XmlPort
 - use helper code for transformation/validation if needed
-
----
-
-### 6. Why XmlPorts still matter in modern BC
-
-It is easy to focus only on JSON and REST, but many integrations still depend on:
-
-* XML
-* text file exchange
-* predefined import/export contracts
-
-So `XmlPort` remains relevant whenever the requirement is:
-
-* structured file-based import/export
-
-not:
-
-* modern HTTP API consumption
-
----
-
-### 7. Typical developer scenario
-
-Suppose a customer needs a nightly export of posted invoices to a legacy system that accepts one XML file in a fixed schema.
-
-That is a natural `XmlPort` scenario.
-
-It is often cleaner than:
-
-* manually constructing XML text
-* trying to force the requirement into a JSON/REST pattern
-
----
-
-### 8. Most important rules and practices
-
-* Use `XmlPort` for structured import/export contracts.
-* Keep the schema explicit and predictable.
-* Keep complex business logic outside the XmlPort where possible.
-* Use helper code for transformation and validation when mapping gets more complex.
-
----
-
-### 9. Common pitfalls
-
-#### Pitfall 1
-
-Assuming XmlPorts are obsolete because JSON exists
-
-* file-based and XML-based integrations still exist
-
-#### Pitfall 2
-
-Putting too much business logic directly into the XmlPort
-
-* that makes it harder to test and maintain
-
-
-## Exam summary
-
-Remember:
-
-* XmlPorts are for structured import/export.
-* They are useful for XML and other structured file scenarios.
-* They are a good fit when the integration contract is file-based rather than API-based.
-
-### Possible exam questions
-
-* When is `XmlPort` a better choice than JSON/REST integration?
-* Which XmlPort elements define the exported structure?
-* Why is `XmlPort` still relevant in legacy integration scenarios?
 
 ---
 
