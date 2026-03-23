@@ -3149,11 +3149,60 @@ Important properties:
 * `ObsoleteReason`
 * `ObsoleteTag`
 
-States to remember:
+What they mean:
 
-* `Pending`
-* `Removed`
+* `ObsoleteState` -> defines whether the element is only marked for future removal or already treated as removed
+* `ObsoleteReason` -> explains why the element became obsolete and what should be used instead
+* `ObsoleteTag` -> stores the version or milestone that marks the obsolescence decision
 
+These properties are used on AL elements such as:
+
+* procedures
+* fields
+* variables
+* enum values
+* objects and members
+
+Example AL code:
+
+```al
+codeunit 50140 "My Helper"
+{
+  procedure NewCalculateAmount(): Decimal
+  begin
+    exit(100);
+  end;
+
+  [Obsolete('Use NewCalculateAmount() instead.', '2.0')]
+  // Parameters:
+  // 1. ObsoleteReason -> why it is obsolete / what to use instead
+  // 2. ObsoleteTag -> version or milestone, for example '2.0'
+  // There is no ObsoleteState parameter here.
+  // For methods/symbols, the [Obsolete(...)] attribute is used instead of
+  // ObsoleteState/ObsoleteReason/ObsoleteTag properties.
+  procedure OldCalculateAmount(): Decimal
+  begin
+    exit(NewCalculateAmount());
+  end;
+}
+```
+
+Equivalent explicit property style:
+
+```al
+field(10; "Legacy Code"; Code[20])
+{
+  ObsoleteState = Pending;
+  ObsoleteReason = 'Replaced by New Code.';
+  ObsoleteTag = '2.0';
+}
+```
+
+Simple interpretation:
+
+* `ObsoleteState` = current deprecation status
+* `ObsoleteReason` = migration guidance for developers
+* `ObsoleteTag` = when it became obsolete
 ---
 
 ### 4. Meaning of states
@@ -3169,7 +3218,32 @@ States to remember:
 * usage is blocked
 * the member is treated as unavailable
 
-This distinction is a classic exam check.
+Why `Removed` exists:
+
+`Removed` is the transition stage between "still available but deprecated" and "physically deleted from the code".
+
+Typical lifecycle is:
+
+1. mark the element as `Pending`
+2. give consumers time to stop using it
+3. change it to `Removed`
+4. physically delete it only later, when it is safe
+
+So no, you do not usually delete the field immediately in the next version after `Pending`.
+
+Why not:
+
+* dependent extensions may still reference it
+* customer code may still compile against it
+* data migration may still need one more release step
+
+Practical meaning:
+
+* `Pending` = "start moving away from this"
+* `Removed` = "you are no longer allowed to use this"
+* physical deletion = "the obsolete element is fully gone from the codebase"
+
+This staged approach gives you a safer upgrade path and avoids breaking consumers too abruptly.
 
 ---
 
@@ -3230,9 +3304,6 @@ Why:
 * fewer external dependencies form
 * future refactoring is safer
 * public surface stays smaller
-
-This is not just style. It is a practical compatibility strategy.
-
 ---
 
 ### 8. Typical developer scenario
@@ -3252,8 +3323,92 @@ Safe approach:
 4. move callers to the new procedure
 5. remove only in a later version
 
-That is what “safe deprecation” looks like in Business Central extension development.
+Example code for each step:
 
+`1. Mark both obsolete`
+
+```al
+field(10; "Legacy Status"; Code[20])
+{
+  ObsoleteState = Pending;
+  ObsoleteReason = 'Use Status Code instead.';
+  ObsoleteTag = '2.0';
+}
+
+[Obsolete('Use CreateStatusBuffer() instead.', '2.0')]
+procedure CreateLegacyBuffer()
+begin
+end;
+```
+
+`2. Introduce the replacement field/procedure`
+
+```al
+field(20; "Status Code"; Enum "My Status Enum")
+{
+}
+
+procedure CreateStatusBuffer()
+begin
+end;
+```
+
+`3. Migrate old data`
+
+```al
+trigger OnUpgradePerCompany()
+begin
+  MigrateLegacyStatus();
+end;
+
+local procedure MigrateLegacyStatus()
+var
+  MyTable: Record "My Table";
+begin
+  if MyTable.FindSet() then
+    repeat
+      case MyTable."Legacy Status" of
+        'OPEN':
+          MyTable."Status Code" := MyTable."Status Code"::Open;
+        'CLOSED':
+          MyTable."Status Code" := MyTable."Status Code"::Closed;
+      end;
+      MyTable.Modify();
+    until MyTable.Next() = 0;
+end;
+```
+
+`4. Move callers to the new procedure`
+
+Old call:
+
+```al
+CreateLegacyBuffer();
+```
+
+New call:
+
+```al
+CreateStatusBuffer();
+```
+
+`5. Remove only in a later version`
+
+Intermediate stage:
+
+```al
+field(10; "Legacy Status"; Code[20])
+{
+  ObsoleteState = Removed;
+  ObsoleteReason = 'Use Status Code instead.';
+  ObsoleteTag = '3.0';
+}
+```
+
+Later, when migration and dependencies are no longer needed:
+
+* delete the old field/procedure from AL
+* keep upgrade logic if tenant data still requires migration support
 ---
 
 ### 9. Most important rules and practices
@@ -3263,35 +3418,6 @@ That is what “safe deprecation” looks like in Business Central extension dev
 * Migrate data before deleting fields physically.
 * Treat global procedures as possible public contract surface.
 * Use `internal` where external use is not intended.
-
----
-
-### 10. Common pitfalls
-
-#### Pitfall 1
-
-Deleting a field immediately after deciding it is obsolete
-
-* existing tenant data may still depend on it
-
-#### Pitfall 2
-
-Assuming a global procedure is “private enough” even though it is externally accessible
-
-* dependent apps may already use it
-
-#### Pitfall 3
-
-Confusing `Pending` with actual removal
-
-* `Pending` only warns
-
-#### Pitfall 4
-
-Skipping migration and only changing source code
-
-* the app may compile while tenant data becomes inconsistent
-
 ---
 
 ## Exam summary
@@ -3304,15 +3430,6 @@ Remember:
 * Deprecation should happen before physical deletion.
 * Data should be migrated before old fields are removed.
 * `internal` reduces future breaking-change risk.
-
-### Possible exam questions
-
-* Why should fields and public procedures be deprecated before they are physically deleted?
-* What is the difference between `ObsoleteState = Pending` and `Removed`?
-* Why is `internal` useful when designing future-safe APIs?
-* What risks appear if a field is deleted before its data is migrated?
-* Why can removing a global procedure break another extension?
-
 ---
 
 ## 11. When Can an Extension Be Uninstalled in Production Cloud After Upgrade
