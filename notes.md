@@ -2798,8 +2798,6 @@ Business Central debugging includes several distinct workflows:
 * attach debugging
 * snapshot debugging
 
-These are not just different names for the same thing. They are different ways of observing and reproducing execution.
-
 ---
 
 ### 2. Standard debugging
@@ -2833,6 +2831,96 @@ This is useful when:
 
 So attach debugging is about joining the process, not starting it yourself.
 
+What you need:
+
+* Visual Studio Code with the AL extension
+* a valid `launch.json` attach configuration
+* the extension already published, because `attach` does not publish it for you
+* breakpoints set in the AL code
+* access to the target Business Central environment
+
+If you want to attach to another user's session, you can also need:
+
+* `userId` or `sessionId` in the launch configuration
+* permission to attach debug on behalf of another user
+
+Debugging another user's session means that the debugger in your VS Code does not wait for your own session, but for a session started by a different user.
+
+This is useful when:
+
+* the issue happens only for a specific end user
+* the user reproduces the problem in the BC client
+* you want to debug an already running session instead of waiting for the next one
+
+Important launch settings:
+
+* `userId` -> identifies which user's session you want to target
+* `sessionId` -> identifies the exact running session
+
+How it works:
+
+* if you provide only `userId`, the debugger attaches to the next matching session type for that user
+* if you provide both `userId` and `sessionId`, the debugger targets that exact existing session
+* if you provide neither, the debugger waits for the next matching session for your own user/context
+
+Important restrictions:
+
+* if `userId` is a different user than the one signed in to VS Code, your user must have the `D365 ATTACH DEBUG` permission set
+* on cloud sandbox, attach is limited to the next `WebServiceClient` session
+* background sessions can be attached, but background tasks cannot
+* with Windows authentication, `userId` is not supported in the same way, so `sessionId` is the safer option
+
+Example idea:
+
+```json
+{
+  "name": "Attach to another user's session",
+  "type": "al",
+  "request": "attach",
+  "environmentType": "OnPrem",
+  "server": "https://bcserver:7049/BC",
+  "serverInstance": "BC",
+  "authentication": "UserPassword",
+  "breakOnNext": "WebClient",
+  "userId": "8f3d0baf-1111-2222-3333-444444444444"
+}
+```
+
+If you already know the session ID, you can add:
+
+```json
+"sessionId": 12345
+```
+
+Simple rule:
+
+* `userId` = attach to that user's next matching session
+* `sessionId` = attach to that exact running session
+
+How to start it:
+
+1. In VS Code, add an `attach` configuration in `launch.json`.
+2. Point it to the correct environment or server.
+3. Set `breakOnNext` to the session type you want to catch, for example `WebClient`, `WebServiceClient`, or `Background`.
+4. Publish the current extension first with `Ctrl+F5` if needed.
+5. Put breakpoints in the code.
+6. Start debugging with `F5`.
+7. Trigger the business process in Business Central so that the matching session starts or reaches the breakpoint.
+8. When the breakpoint is hit, VS Code attaches to that running session and debugging begins.
+
+Example `launch.json` idea:
+
+```json
+{
+  "name": "Attach: Sandbox",
+  "type": "al",
+  "request": "attach",
+  "environmentType": "Sandbox",
+  "environmentName": "sandbox",
+  "breakOnNext": "WebClient"
+}
+```
+
 ---
 
 ### 4. Snapshot debugging
@@ -2853,6 +2941,65 @@ Typical use cases:
 
 So snapshot debugging is more of a **record-and-inspect** workflow.
 
+What you need:
+
+* Visual Studio Code with the AL extension
+* a `launch.json` configuration with `request = "snapshotInitialize"`
+* the extension and symbols matching what is deployed on the target environment
+* access to the target environment
+* for another user's session, the `D365 Snapshot Debug` permission set
+
+Useful idea:
+
+* normal breakpoints become `snappoints` in snapshot debugging
+* they do not stop execution live
+* they record state for later inspection
+
+How to start it:
+
+1. Add a snapshot configuration in `launch.json`.
+2. Put breakpoints in the AL code where you want state to be recorded.
+3. Start snapshot initialization with `F7` or the AL snapshot command.
+4. Trigger the business scenario in Business Central.
+5. Let the server record execution.
+6. Finish the snapshot session with `Alt+F7`.
+7. VS Code downloads the snapshot file.
+
+Example `launch.json` for cloud:
+
+```json
+{
+  "name": "snapshotInitialize: Sandbox",
+  "type": "al",
+  "request": "snapshotInitialize",
+  "environmentType": "Sandbox",
+  "environmentName": "sandbox",
+  "breakOnNext": "WebClient",
+  "executionContext": "DebugAndProfile"
+}
+```
+
+How to use the recording afterwards:
+
+1. Open the finished snapshot from the snapshot list with `Shift+F7`, or use a debug configuration with `snapshotFileName`.
+2. VS Code opens the recorded execution.
+3. Navigate through the recorded call stack and snappoints.
+4. Inspect variables that were captured at snappoints and exceptions.
+5. Replay the execution path for analysis without affecting the live user session.
+
+Important practical notes:
+
+* variable values are mainly available at `snappoints` and exceptions
+* the snapshot file is stored locally, usually under `.snapshots`
+* snapshot files can contain customer data, so they must be handled carefully and deleted when no longer needed
+* if symbols do not match the server version, line mapping can be wrong
+
+Simple memory aid:
+
+* initialize snapshot
+* trigger scenario
+* finish and download
+* inspect offline in VS Code
 ---
 
 ### 5. `launch.json` vs `app.json`
@@ -2897,36 +3044,35 @@ Important flags:
 
 This is the modern concept you should know instead of relying only on old `ShowMyCode` references.
 
----
+What these flags mean:
 
-### 7. What the flags mean
+* `allowDebugging` -> allows debugging into the extension and viewing source while debugging
+* `allowDownloadingSource` -> allows the source code and media files of the extension to be downloaded, for example from Extension Management
+* `includeSourceInSymbolFile` -> includes source code and resources inside downloaded symbol packages, so source can be viewed through symbols
+* `applyToDevExtension` -> makes the same exposure policy also apply to DEV extensions, not only packaged/published app scenarios
 
-#### `allowDebugging`
+Practical meaning:
 
-Dependent apps can debug into your extension.
+`allowDebugging`
 
-#### `allowDownloadingSource`
+* if `true`, dependent developers can step into your extension during debugging
+* if `false`, debugging into the source is blocked
 
-Source can be downloaded where the policy allows it.
+`allowDownloadingSource`
 
-#### `includeSourceInSymbolFile`
+* if `true`, the source can be downloaded from the deployed extension
+* if `false`, users cannot simply download the full source from the environment
 
-Source is included in the symbol file.
+`includeSourceInSymbolFile`
 
-#### `applyToDevExtension`
+* if `true`, source is included in symbol files downloaded by VS Code
+* this enables source viewing through symbol navigation such as Go to Definition
+* if `false`, symbols still expose signatures, but not the source code itself
 
-The same policy is also applied to dev extensions.
+`applyToDevExtension`
 
----
-
-### 8. `ShowMyCode`
-
-`ShowMyCode` is legacy terminology.
-
-You should still recognize it because older materials may use it, but the safer current exam answer is:
-
-* `resourceExposurePolicy`
-
+* if `true`, the same restrictions or permissions also affect DEV extensions published from VS Code
+* if `false`, DEV extensions can still expose more than the packaged app policy would suggest
 ---
 
 ### 9. Typical developer scenario
@@ -2940,9 +3086,6 @@ A practical choice may be:
 If the issue happens in a production-like scenario where interactive breakpoints are not suitable:
 
 * snapshot debugging may be the better option
-
-This is the kind of practical distinction MB-820 expects you to understand.
-
 ---
 
 ### 10. Most important rules and practices
@@ -2952,37 +3095,7 @@ This is the kind of practical distinction MB-820 expects you to understand.
 * Use snapshot debugging for difficult or production-like scenarios.
 * Keep `launch.json` and `app.json` conceptually separate.
 * Use `resourceExposurePolicy` as the current source/debug exposure model.
-
 ---
-
-### 11. Common pitfalls
-
-#### Pitfall 1
-
-Thinking all debugging settings live in `launch.json`
-
-* exposure policy lives in `app.json`
-
-#### Pitfall 2
-
-Confusing `allowDebugging` with a launch-profile option
-
-* it is an app manifest exposure flag
-
-#### Pitfall 3
-
-Treating snapshot debugging as just another name for attach debugging
-
-* it is a different workflow
-
-#### Pitfall 4
-
-Using `ShowMyCode` as if it were still the main current concept
-
-* modern wording is `resourceExposurePolicy`
-
----
-
 ## Exam summary
 
 Remember:
@@ -2993,15 +3106,6 @@ Remember:
 * `resourceExposurePolicy` is the modern source/debug exposure model.
 * `allowDebugging` belongs to `resourceExposurePolicy`.
 * `ShowMyCode` is legacy terminology.
-
-### Possible exam questions
-
-* What is the difference between `launch.json` and `app.json` in debugging scenarios?
-* What does `allowDebugging` control in `resourceExposurePolicy`?
-* When would snapshot debugging be preferable to normal debugging?
-* Why is attach debugging useful in user-driven flows?
-* Why is `ShowMyCode` considered legacy knowledge?
-
 ---
 
 ## 10. Removing Fields and Global Procedures
