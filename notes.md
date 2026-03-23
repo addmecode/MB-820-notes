@@ -4422,6 +4422,68 @@ Not every integration is JSON over REST. Some systems still require:
 ### 1. What it is
 A Role Center page is the main home/landing page for a role in Business Central.
 
+Example AL code:
+
+```al
+page 50100 "Sales Manager Role Center"
+{
+  PageType = RoleCenter;
+  ApplicationArea = All;
+  UsageCategory = Administration;
+
+  layout
+  {
+    area(RoleCenter)
+    {
+      group(Control1900724808)
+      {
+        ShowCaption = false;
+        // "Sales Cue" is an existing page object (typically a CardPart/Cue page)
+        // embedded here as a Role Center part to show KPI tiles/cues.
+        part(SalesCuePart; "Sales Cue")
+        {
+          ApplicationArea = All;
+        }
+        // "Customer List" is a normal list page object embedded as a part
+        // so the user can see customers directly on the Role Center.
+        part(CustomerListPart; "Customer List")
+        {
+          ApplicationArea = All;
+        }
+      }
+    }
+  }
+
+  actions
+  {
+    area(Sections)
+    {
+      group(Sales)
+      {
+        action(Customers)
+        {
+          ApplicationArea = All;
+          RunObject = page "Customer List";
+        }
+
+        action(SalesOrders)
+        {
+          ApplicationArea = All;
+          RunObject = page "Sales Order List";
+        }
+      }
+    }
+  }
+}
+```
+
+What this example shows:
+
+* `PageType = RoleCenter`
+* `part(...)` for embedded content on the home page
+* role-focused navigation actions
+* a page designed as a landing page, not as a normal document/list page
+
 ### 2. Page type
 ```al
 PageType = RoleCenter;
@@ -4446,34 +4508,6 @@ Most Role Center development is about:
 
 It is usually not the place for heavy business logic.
 
-### 6. Related concepts
-- profiles
-- page parts
-- cues
-- page extensions
-
----
-
-### 7. Why a Role Center is different from a normal page
-
-A Role Center is not just another list or card page.
-
-Its purpose is to shape:
-
-* the user’s entry experience
-* the most important actions for a role
-* the KPIs and overviews the role should see first
-
-So a Role Center is more about:
-
-* composition
-* navigation
-* role-focused overview
-
-than about heavy business logic in the page itself.
-
----
-
 ### 8. Typical developer scenario
 
 Suppose you build a Role Center for a warehouse manager.
@@ -4485,47 +4519,86 @@ The page may include:
 * actions for common warehouse processes
 * links to setup and reports
 
-That reflects the role’s working context rather than just showing raw data.
+Example AL code:
 
----
+```al
+page 50101 "Warehouse Manager RC"
+{
+  PageType = RoleCenter;
+  ApplicationArea = All;
+  Caption = 'Warehouse Manager';
 
-### 9. Most important rules and practices
+  layout
+  {
+    area(RoleCenter)
+    {
+      group(Control1900724808)
+      {
+        ShowCaption = false;
 
-* Treat the Role Center as a role-specific landing page.
-* Compose it from parts, cues, and actions.
-* Do not overload it with business logic that belongs elsewhere.
-* Think in terms of user workflow and role-based navigation.
+        part(WarehouseCues; "Warehouse Activities")
+        {
+          ApplicationArea = All;
+        }
 
----
+        part(PicksToHandle; "Warehouse Pick List")
+        {
+          ApplicationArea = All;
+        }
 
-### 10. Common pitfalls
+        part(ReceiptsToHandle; "Warehouse Receipt List")
+        {
+          ApplicationArea = All;
+        }
+      }
+    }
+  }
 
-#### Pitfall 1
+  actions
+  {
+    area(Sections)
+    {
+      group(Warehouse)
+      {
+        action(WarehousePicks)
+        {
+          ApplicationArea = All;
+          Caption = 'Warehouse Picks';
+          RunObject = page "Warehouse Pick List";
+        }
 
-Thinking a Role Center is just a special list page
+        action(WarehouseReceipts)
+        {
+          ApplicationArea = All;
+          Caption = 'Warehouse Receipts';
+          RunObject = page "Warehouse Receipt List";
+        }
 
-* it is a role-focused landing page
+        action(WarehouseSetup)
+        {
+          ApplicationArea = All;
+          Caption = 'Warehouse Setup';
+          RunObject = page "Warehouse Setup";
+        }
 
-#### Pitfall 2
+        action(WarehouseReports)
+        {
+          ApplicationArea = All;
+          Caption = 'Warehouse Shipment Status';
+          RunObject = report "Warehouse Shipment Status";
+        }
+      }
+    }
+  }
+}
+```
 
-Putting too much transactional logic directly into the Role Center
+What this example maps to:
 
-* it is mainly for composition and navigation
-
-
-## Exam summary
-
-Remember:
-
-* Role Center is the role-based landing page.
-* It is composed mainly from parts, cues, and actions.
-* Its goal is to shape the role-specific entry experience, not to hold heavy business logic.
-
-### Possible exam questions
-
-* What is the purpose of a `RoleCenter` page?
-* Why is a Role Center more about composition than heavy business logic?
-* What types of elements typically appear on a Role Center page?
+* `WarehouseCues` -> cues for open warehouse tasks
+* `PicksToHandle` and `ReceiptsToHandle` -> parts with document queues
+* `WarehousePicks` and `WarehouseReceipts` -> actions for common warehouse processes
+* `WarehouseSetup` and `WarehouseReports` -> links to setup and reports
 
 ---
 
