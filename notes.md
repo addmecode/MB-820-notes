@@ -4704,20 +4704,69 @@ Use a FlowField when the value should be derived from other data, such as:
 - `CalcFormula = ...`
 
 ### 4. Common `CalcFormula` types
-- `Sum`
-- `Average`
-- `Count`
-- `Exist`
-- `Lookup`
-- `Min`
-- `Max`
+* `Sum` -> adds values from matching records, for example total amount
+* `Average` -> calculates the average value from matching records
+* `Count` -> counts how many matching records exist
+* `Exist` -> returns whether at least one matching record exists
+* `Lookup` -> returns one field value from a matching record
+* `Min` -> returns the smallest value from matching records
+* `Max` -> returns the largest value from matching records
+
+Simple intuition:
+
+* `Sum`, `Average`, `Count` = aggregation
+* `Exist` = yes/no existence check
+* `Lookup` = fetch one related value
+* `Min`, `Max` = boundary values from the matching set
 
 ### 5. Filter construction inside `CalcFormula`
 Common pieces:
-- `const(...)`
-- `field(...)`
-- `filter(...)`
-- `upperlimit(...)`
+* `const(...)` -> uses one fixed constant value in the filter
+* `field(...)` -> takes the filter value from another field on the current record
+* `filter(...)` -> applies a fixed filter expression
+* `upperlimit(...)` -> uses the upper limit of a filter from another field, often for date-range logic
+
+Examples:
+
+`const(...)`
+
+```al
+CalcFormula = Count("Sales Header" where("Document Type" = const(Order)));
+```
+
+Meaning:
+
+* always filter `Document Type` to `Order`
+
+`field(...)`
+
+```al
+CalcFormula = Sum("Sales Line".Amount where("Sell-to Customer No." = field("No.")));
+```
+
+Meaning:
+
+* use the current record's `"No."` value as the filter value
+
+`filter(...)`
+
+```al
+CalcFormula = Count(Customer where(City = filter('W*')));
+```
+
+Meaning:
+
+* apply a fixed filter pattern, here cities starting with `W`
+
+`upperlimit(...)`
+
+```al
+CalcFormula = Sum("Cust. Ledger Entry".Amount where("Posting Date" = field(upperlimit("Date Filter"))));
+```
+
+Meaning:
+
+* use the upper boundary of the current record's `"Date Filter"` when calculating the FlowField
 
 ### 6. FlowField vs FlowFilter
 This is a classic distinction.
@@ -4735,86 +4784,6 @@ Customer.CalcFields(Balance);
 ```
 
 On pages, FlowFields may be calculated automatically when shown, but you should not assume that in raw AL code.
-
----
-
-### 8. Why FlowFields are useful
-
-FlowFields are useful because:
-
-* they avoid storing duplicated derived data
-* they calculate values from source data
-* they are ideal for balances, counts, lookups, and aggregates
-
-So they are a core Business Central data-modeling feature, not just a UI convenience.
-
----
-
-### 9. FlowField vs normal stored field
-
-Normal field:
-
-* value is stored physically in the table
-
-FlowField:
-
-* value is calculated virtually
-
-That means a FlowField is ideal when the value should always reflect current underlying data rather than a copied snapshot.
-
----
-
-### 10. Typical developer scenario
-
-Suppose you want to show:
-
-* customer balance
-* number of related ledger entries
-* existence of open documents
-
-These are classic FlowField scenarios because they are derived from other records and should not be stored redundantly.
-
----
-
-### 11. Most important rules and practices
-
-* Use FlowFields for derived values, not for physically stored data.
-* Understand the available `CalcFormula` types.
-* Distinguish clearly between FlowField and FlowFilter.
-* Use `CalcFields(...)` in AL when you need the value explicitly.
-
----
-
-### 12. Common pitfalls
-
-#### Pitfall 1
-
-Confusing FlowField with FlowFilter
-
-* FlowField = calculated value
-* FlowFilter = filter input affecting the calculation
-
-#### Pitfall 2
-
-Assuming a FlowField is always calculated automatically in AL code
-
-* in many code scenarios, you must call `CalcFields(...)`
-
-
-## Exam summary
-
-Remember:
-
-* FlowFields are virtual calculated fields.
-* `CalcFormula` defines how they are computed.
-* FlowField is not the same as FlowFilter.
-* FlowFields are ideal for balances, counts, lookups, and other derived values.
-
-### Possible exam questions
-
-* What is the difference between a FlowField and a FlowFilter?
-* Why do you often need `CalcFields(...)` in AL code?
-* Which `CalcFormula` types should you recognize?
 
 ---
 
