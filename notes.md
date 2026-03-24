@@ -6007,46 +6007,6 @@ If by “Azure apps” you meant Azure Functions, Key Vault, or Application Insi
 
 ---
 
-### 5. Why this matters in Business Central integrations
-
-Modern secure integrations usually need:
-
-* an identity in Microsoft Entra ID
-* OAuth2 token flow
-* proper API permissions
-
-That is why ?Azure apps? often really means app registrations and service-to-service auth patterns.
-
----
-
-### 6. Common pitfalls
-
-#### Pitfall 1
-
-Thinking the external app can just call BC APIs anonymously
-
-* secure API access requires proper identity and token flow
-
-#### Pitfall 2
-
-Confusing Azure app registration with unrelated Azure services
-
-* app registration is the identity/auth topic
-
-## Exam summary
-
-Remember:
-
-* For secure external API access, think Entra app registration + OAuth2 + Bearer token.
-
-### Possible exam questions
-
-* Why does an external application usually need an Entra app registration to call BC APIs?
-* What is the typical OAuth2 flow for calling Business Central APIs securely?
-* Which credentials can an Entra app registration use?
-
----
-
 ## 35. Publishing an Extension to AppSource
 
 ### 1. What it means
