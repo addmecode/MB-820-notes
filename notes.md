@@ -5792,64 +5792,120 @@ AppSource apps must use Microsoft-assigned ranges. This is stricter than a simpl
 ### 1. Core idea
 Extensions can add and modify within supported boundaries, but they cannot freely redesign published base objects.
 
-### 2. Typical things extensions can do
-- add fields
-- add keys
+### 2. By extension type
+
+#### `tableextension`
+
+Can:
+- add new fields
+- add new keys
 - add field groups
-- add controls/actions
-- modify supported properties of existing elements
+- modify some properties of existing fields
+- add triggers on added fields
 
-### 3. Things they generally cannot do
-- change base field data type
-- change base field identity
-- remove base fields from the base object definition
-- perform breaking schema changes to standard object identity
+Cannot:
+- remove standard fields
+- change the data type of an existing base field
+- remove or replace base keys
+- redefine the base table structure freely
 
-### 4. Why these restrictions exist
-Because extensions must stay:
-- upgrade-safe
-- tenant-safe
-- compatible with the platform
-- compatible with other apps
+Typical use:
+- add custom business data to standard tables
+- add secondary keys for custom access patterns
 
-### 5. Practical exam mindset
-Think of extensions as layered modifications, not direct free editing of the base object.
+#### `pageextension`
 
-### 6. Clarify
-If you want an exact matrix of which properties can be changed on table fields and page fields, that should be written as a separate cheat sheet.
+Can:
+- add fields, groups, parts, and actions
+- move existing controls in supported ways
+- hide or show controls through supported properties
+- modify some properties of existing controls/actions
+- add triggers on added actions and controls
 
----
+Cannot:
+- completely replace the original page layout
+- delete standard controls from the base object
+- change unsupported properties of base controls
+- redesign the whole page as if it were your own page object
 
-### 5. Why the limits exist
+Typical use:
+- add custom fields to card/list pages
+- add actions to navigate or run processes
 
-Extensions are intentionally constrained because Business Central must stay:
+#### `enumextension`
 
-* upgrade-safe
-* tenant-safe
-* compatible across apps
+Can:
+- add new enum values
 
-If extensions could freely reshape base object identity, upgrades and compatibility would become much less reliable.
+Cannot:
+- remove existing enum values
+- change the meaning of standard enum values
+- freely reorder Microsoft enum values in a way that changes the original contract
 
----
+Typical use:
+- extend business options such as document type, source type, or workflow states
 
-### 6. Typical developer scenario
+#### `reportextension`
 
-A page extension can add controls and change some supported properties, but it cannot redefine the base page as if it owned it.
+Can:
+- add new datasets in supported areas
+- add layouts
+- modify request page elements in supported ways
+- add triggers supported by report extensions
 
-That is the right mindset: layered extension, not direct ownership of the base object.
+Cannot:
+- fully rewrite the original report logic
+- remove the base dataset structure arbitrarily
+- replace the standard report implementation line by line
 
-## Exam summary
+Typical use:
+- add custom columns to an existing report
+- provide an additional Word/RDLC/Excel layout
 
-Remember:
+#### `permissionsetextension`
 
-* Extensions can add and modify only within supported limits.
-* Breaking schema changes to base object identity are restricted.
+Can:
+- add permissions to an existing permission set
 
-### Possible exam questions
+Cannot:
+- remove permissions from the base permission set
+- completely redefine the standard permission set behavior
 
-* Why are object extensions not allowed to freely reshape base objects?
-* Which kinds of changes are usually supported in table/page extensions?
-* Why are breaking schema changes to base object identity restricted?
+Typical use:
+- grant access to custom tables, pages, or codeunits together with a standard role
+
+#### `profileextension`
+
+Can:
+- customize role center-related profile settings in supported ways
+- set startup behavior and profile configuration metadata
+
+Cannot:
+- turn a profile extension into a full replacement of the role center application
+- bypass UI limits of the underlying pages
+
+Typical use:
+- tailor user experience for a role without creating everything from scratch
+
+#### `pagecustomization`
+
+Can:
+- customize layout and actions for a specific profile
+- hide, move, or promote controls in supported ways
+
+Cannot:
+- add new AL business logic like a normal page extension
+- extend the underlying table schema
+
+Typical use:
+- role-specific UI personalization delivered by the extension
+
+### 3. Safe exam rule
+
+Think like this:
+- extensions can add and adjust
+- extensions usually cannot remove or fundamentally rewrite standard objects
+- if the change would break the published contract of the base app, it is usually not allowed
 
 ---
 
