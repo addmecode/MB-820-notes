@@ -5280,39 +5280,6 @@ No.
 ### 4. Why it matters
 `DataVersion` tells you the data upgrade state of the app in the tenant. That is why it is especially relevant in upgrade logic.
 
----
-
-### 5. Why this question appears so often
-
-This topic is easy to confuse because many important version-like concepts really are in `app.json`.
-
-That creates the wrong intuition that `DataVersion` must also live there.
-
-But `DataVersion` is not manifest metadata. It is runtime/module state.
-
----
-
-### 6. Typical developer scenario
-
-When writing upgrade logic, you may need to know not only which package version is being installed, but also which data version the tenant was last successfully upgraded to.
-
-That is exactly why `DataVersion` belongs in `ModuleInfo` rather than the static manifest.
-
-## Exam summary
-
-Remember:
-
-* `DataVersion` is not in `app.json`.
-* Read it from `ModuleInfo`.
-
-### Possible exam questions
-
-* Why is `DataVersion` not stored in `app.json`?
-* Where do you read `DataVersion` from in AL?
-* Why is `DataVersion` especially relevant in upgrade logic?
-
----
-
 ## 26. Setup-related Patterns: No. Series, Adapter, Singleton
 
 ### 1. Setup table pattern
