@@ -5229,18 +5229,14 @@ JsonObj.WriteTo(JsonText);
 
 ## 24. Style and StyleExpr on Page Fields
 
-### 1. What they are
-These properties control visual emphasis on page fields.
-
-- `Style`
-- `StyleExpr`
-
 ### 2. `Style`
 `Style` defines which visual style should be used, for example:
 - `Attention`
 - `Favorable`
 - `Unfavorable`
 - `Strong`
+
+![alt text](image.png)
 
 ### 3. `StyleExpr`
 `StyleExpr` controls whether the style should actually be applied.
@@ -5262,66 +5258,13 @@ Use style logic for:
 - warnings
 - positive/negative result emphasis
 - making status more visible
-
-Do not use it as a replacement for validation or business rules.
-
 ---
-
-### 6. Why this topic matters in page development
-
-These properties are useful when the page should visually emphasize business state without changing the underlying data model.
-
-Typical examples:
-
-* warning statuses
-* favorable/unfavorable amounts
-* overdue indicators
-
----
-
-### 7. Typical developer scenario
-
-Suppose a page shows a status field for overdue documents.
-
-You can use:
-
-* `Style = Attention`
-* `StyleExpr = IsOverdue`
-
-This makes the page communicate urgency visually without adding extra technical complexity.
-
----
-
-### 8. Common pitfalls
-
-#### Pitfall 1
-
-Trying to use style as if it enforced a business rule
-
-* style only affects presentation
-
-#### Pitfall 2
-
-Confusing `Style` with the condition that activates it
-
-* `Style` chooses the style
-* `StyleExpr` decides when it is active
 
 ## Exam summary
 
-Remember:
-
 * `Style` defines the style.
 * `StyleExpr` decides whether it is active.
-* These properties are for visual emphasis, not business logic.
 
-### Possible exam questions
-
-* What is the difference between `Style` and `StyleExpr`?
-* When should visual styling be used, and when should it not?
-* How does `StyleExpr` control whether a style is applied?
-
----
 
 ## 25. Is There DataVersion in app.json
 
