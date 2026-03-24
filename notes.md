@@ -6027,6 +6027,70 @@ Publishing to AppSource is much stricter than publishing a PTE to a sandbox.
 4. submit through the Microsoft/Partner publication flow
 5. pass validation/approval
 
+### 3a. Detailed AppSource publishing flow
+
+1. Prepare the extension for AppSource
+- finalize `app.json` metadata
+- use the correct Microsoft-assigned AppSource object range
+- define affixes, version, dependencies, help/privacy/support links
+- make sure the app is upgrade-safe and does not introduce breaking schema changes
+
+2. Run self-validation before submission
+- compile with required analyzers, especially `AppSourceCop`
+- fix warnings/errors that would block validation
+- test the app thoroughly before submission
+- test on Business Central online, not only on-premises
+- test every supported country/region and test upgrade scenarios
+
+3. Package the app
+- build the `.app` package
+- keep the same App ID for the life of the app
+- for an update, increase the version number and include upgrade logic when needed
+
+4. Submit through Partner Center
+- open the existing offer or create the Marketplace offer
+- upload the `.app` package
+- align the Partner Center version with the version in `app.json`
+- provide or update listing/marketing metadata required for the offer
+- submit for validation
+
+5. Automated technical validation starts
+- validation runs when the app is published from Partner Center
+- the submission is checked with the AL compiler and `AppSourceCop`
+- validation runs for each extension in the submission
+- validation also runs for each targeted Business Central version and for each supported country/region
+
+6. Validation result
+- if validation fails, fix diagnostics and submit again
+- if validation succeeds, the app moves through certification/publication and becomes available in the service
+
+7. Important rule after first publication
+- once the app is already published to AppSource/Marketplace, that published version becomes the baseline for future submissions
+- later versions must avoid breaking changes
+- if an object must be retired, use obsoletion strategy instead of simply deleting it
+
+### 3b. Update submission flow
+
+For a new version of an existing AppSource app:
+- increase the version in `app.json`
+- do not change the App ID
+- include and test upgrade codeunits if data upgrade is needed
+- upload the new `.app` to the existing Partner Center offer
+- submit again through the same validation flow
+
+### 3c. Common failure points
+
+- using the wrong object range
+- changing published objects in a breaking way
+- testing only on one country/region
+- testing only on-premises instead of Business Central online
+- assuming AppSource validation replaces full internal QA
+
+Exam note:
+- AppSource publishing is not just "publish from VS Code"
+- the real process includes Partner Center submission, technical validation, and marketplace/certification flow
+- AppSource updates must keep the same App ID and pass validation again
+
 ### 4. Why analyzers matter
 AppSource validation is stricter because the app must be safe and supportable across many customer tenants.
 
@@ -6045,36 +6109,6 @@ AppSource publishing must additionally prove that the app is:
 * analyzable
 * upgrade-safe
 * appropriately packaged for broad customer use
-
----
-
-### 7. Common pitfalls
-
-#### Pitfall 1
-
-Treating AppSource publication like a simple packaging step
-
-* it is a validation and readiness process
-
-#### Pitfall 2
-
-Ignoring analyzers or compatibility impact
-
-* these are central AppSource concerns
-
-## Exam summary
-
-Remember:
-
-* AppSource publishing is stricter than local/PTE publish.
-* Analyzer compliance, metadata quality, ranges, and compatibility are critical.
-
-### Possible exam questions
-
-* Why is AppSource publishing stricter than local/PTE publishing?
-* Why do analyzers matter so much for AppSource?
-* Why are compatibility and breaking changes critical in an AppSource app?
-
 ---
 
 ## 36. app.json
