@@ -4848,48 +4848,117 @@ For MB-820, you need the basics:
 - `exceptions`
 - `customEvents`
 
+What these tables are:
+
+* `traces` -> general log-style telemetry, including many custom log messages and diagnostics
+* `requests` -> incoming operations handled by the system, for example API/web requests
+* `dependencies` -> outgoing calls from the system to external dependencies, for example HTTP calls, SQL, or other services
+* `exceptions` -> captured errors and exception details
+* `customEvents` -> business or application events that were explicitly emitted as named events
+
+How to think about them:
+
+* `traces` = "messages/log lines"
+* `requests` = "work the system received"
+* `dependencies` = "work the system called outward"
+* `exceptions` = "failures/errors"
+* `customEvents` = "named business/application events"
+
 ### 3. Core operators
-- `where`
-- `project`
-- `extend`
-- `summarize`
-- `order by`
-- `take`
+* `where` -> keeps only rows that match a condition
+* `project` -> selects only the columns you want to see
+* `extend` -> creates an additional calculated column
+* `summarize` -> groups rows and calculates aggregates such as `count()`
+* `order by` -> sorts the result
+* `take` -> returns only the first N rows from the current result
 
-### 4. What they do
-- `where`: filter rows
-- `project`: choose columns
-- `extend`: add calculated columns
-- `summarize`: aggregate/group
-- `order by`: sort
-- `take`: return a limited number of rows
-
-### 5. Example
-```kusto
-traces
-| where customDimensions.eventId == "MYEXT-0001"
-| order by timestamp desc
-```
+Example query:
 
 ```kusto
 traces
-| summarize count() by severityLevel
+| where timestamp > ago(1d)
+| where customDimensions.EventId == "CUSTOMER-SYNC-FAILED"
+| extend Company = tostring(customDimensions.CompanyName)
+| summarize Failures = count() by Company
+| order by Failures desc
+| take 10
 ```
+
+How it reads step by step:
+
+* `where timestamp > ago(1d)` -> only rows from the last day
+* second `where` -> only failure events for customer sync
+* `extend` -> create a readable `Company` column from custom dimensions
+* `summarize` -> count failures per company
+* `order by` -> show the biggest problem companies first
+* `take 10` -> only return the top 10 rows
 
 ### 6. Why custom dimensions matter
 Telemetry emitted from AL often stores business-specific dimensions in `customDimensions`. That is why well-designed telemetry and KQL usage go together.
 
----
+What `customDimensions` are:
 
-### 7. Why KQL matters to a BC developer
+`customDimensions` is a bag of additional key-value pairs attached to one telemetry event.
 
-KQL matters because telemetry is only useful if you can actually query and interpret it.
+They are used to store business or technical context that is not covered by the standard columns, for example:
 
-For a Business Central developer, KQL is the bridge between:
+* company name
+* customer number
+* integration name
+* result status
+* document type
 
-* `Session.LogMessage`
-* Application Insights data
-* practical troubleshooting and analysis
+Why they matter:
+
+* they make telemetry searchable and groupable in KQL
+* they let you answer business questions, not only technical ones
+* they are often the most useful part of custom telemetry from AL
+
+Example AL code:
+
+```al
+procedure LogCustomerSyncFailure(CustomerNo: Code[20])
+var
+  CustomDimensions: Dictionary of [Text, Text];
+begin
+  CustomDimensions.Add('EventId', 'CUSTOMER-SYNC-FAILED');
+  CustomDimensions.Add('CustomerNo', Format(CustomerNo));
+  CustomDimensions.Add('IntegrationName', 'CRM');
+  CustomDimensions.Add('Result', 'Failed');
+
+  Session.LogMessage(
+    'MYAPP-0001',
+    'Customer synchronization failed.',
+    Verbosity::Warning,
+    DataClassification::SystemMetadata,
+    TelemetryScope::ExtensionPublisher,
+    CustomDimensions);
+end;
+```
+
+In KQL, you can then read those values from:
+
+* `customDimensions.CustomerNo`
+* `customDimensions.IntegrationName`
+* `customDimensions.Result`
+
+Example KQL query:
+
+```kusto
+traces
+| where timestamp > ago(1d)
+| where customDimensions.Result == "Failed"
+| extend CustomerNo = tostring(customDimensions.CustomerNo)
+| extend IntegrationName = tostring(customDimensions.IntegrationName)
+| summarize FailureCount = count() by CustomerNo, IntegrationName
+| order by FailureCount desc
+```
+
+What it answers:
+
+* which customers had failures
+* for which integration
+* how many failures happened in the last day
 
 ---
 
@@ -4908,30 +4977,6 @@ This is why `customDimensions` are so important.
 
 ---
 
-### 9. Most important rules and practices
-
-* Think in tables + pipe operators.
-* Use `where` first to reduce the dataset.
-* Use `project` to focus on the columns you need.
-* Use `summarize` when you need counts or grouping.
-* Look into `customDimensions` for extension-specific telemetry.
-
----
-
-### 10. Common pitfalls
-
-#### Pitfall 1
-
-Querying telemetry without understanding which table to start from
-
-* `traces`, `requests`, `dependencies`, and `exceptions` do different jobs
-
-#### Pitfall 2
-
-Logging poor dimensions in AL and then expecting KQL to somehow fix that
-
-* telemetry structure and KQL quality go together
-
 ## Exam summary
 
 Remember:
@@ -4939,12 +4984,6 @@ Remember:
 * KQL is pipe-based.
 * `where` filters, `project` selects, `summarize` aggregates.
 * Extension telemetry is often queried through `customDimensions`.
-
-### Possible exam questions
-
-* What do `where`, `project`, and `summarize` do in KQL?
-* Why are `customDimensions` important when querying extension telemetry?
-* Which KQL tables are most relevant for Application Insights basics?
 
 ---
 
