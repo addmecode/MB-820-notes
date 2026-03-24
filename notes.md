@@ -5573,57 +5573,48 @@ It can define:
 SourceTableView = sorting("No.") order(ascending) where(Blocked = const(false));
 ```
 
+Full page example:
+```al
+page 50120 "Active Customer List"
+{
+  PageType = List;
+  SourceTable = Customer;
+  ApplicationArea = All;
+  UsageCategory = Lists;
+  SourceTableView = sorting("No.") order(ascending) where(Blocked = const(false));
+
+  layout
+  {
+    area(Content)
+    {
+      repeater(General)
+      {
+        field("No."; Rec."No.")
+        {
+          ApplicationArea = All;
+        }
+        field(Name; Rec.Name)
+        {
+          ApplicationArea = All;
+        }
+        field("Phone No."; Rec."Phone No.")
+        {
+          ApplicationArea = All;
+        }
+      }
+    }
+  }
+}
+```
+
+Here `SourceTableView` is defined in the page object header, together with properties such as `PageType` and `SourceTable`.
+
 ### 3. Meaning
 - `sorting("No.")`: use a specific sort key
 - `order(ascending)`: ascending order
 - `where(...)`: fixed filter applied to the dataset
 
-### 4. Why it matters
-It shapes the data shown by the object before the user starts working with it.
-
 ---
-
-### 5. Why `SourceTableView` matters
-
-`SourceTableView` shapes the dataset before the user starts interacting with the object.
-
-That means it can enforce:
-
-* default sort order
-* fixed subset of rows
-* a cleaner page/report experience
-
----
-
-### 6. Typical developer scenario
-
-If a page should only show unblocked records by default and always sort by number, `SourceTableView` is the natural place to express that.
-
----
-
-### 7. Common pitfalls
-
-#### Pitfall 1
-
-Confusing user-applied filters with fixed object-level view rules
-
-* `SourceTableView` defines object behavior, not ad hoc user filter choices
-
-## Exam summary
-
-Remember:
-
-* `SourceTableView` defines default sorting and filtering on the source table.
-* `sorting(...)` and `where(...)` are the main syntax parts to remember.
-
-### Possible exam questions
-
-* What parts of the dataset can `SourceTableView` control?
-* How do `sorting(...)` and `where(...)` affect a page or object?
-* Why is `SourceTableView` useful for enforcing a fixed record subset?
-
----
-
 ## 29. RunPageLink and RunPageView
 
 ### 1. Why these properties matter
