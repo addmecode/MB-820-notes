@@ -5490,61 +5490,73 @@ TableRelation =
   else if ("Source Type" = const(Vendor)) Vendor."No.";
 ```
 
-This means the relation target changes based on another field.
+### 5. More `TableRelation` syntax variants
 
-### 5. Why it matters
-Conditional `TableRelation` is a common and practical pattern in Business Central and a likely exam topic.
+Common patterns:
 
----
+1. Relation to the target table primary key
+```al
+field(10; "Customer No."; Code[20])
+{
+  TableRelation = Customer;
+}
+```
 
-### 6. Why `TableRelation` matters in real pages and tables
+2. Relation to a specific target field
+```al
+field(20; "Customer No."; Code[20])
+{
+  TableRelation = Customer."No.";
+}
+```
 
-`TableRelation` is not only metadata for documentation. It directly influences:
+3. Relation with a fixed filter by `const`
+```al
+field(30; "Sell-to Customer No."; Code[20])
+{
+  TableRelation = Customer."No." where(Blocked = const(false));
+}
+```
 
-* lookup behavior
-* validation behavior
-* how users choose related values
+4. Relation filtered by another field from the current record using `field`
+```al
+field(40; "Item No."; Code[20])
+{
+  TableRelation = Item."No." where("Item Category Code" = field("Item Category Filter"));
+}
+```
 
-That is why it is such a common and practical AL property.
+5. Relation with a normal AL filter expression using `filter`
+```al
+field(50; "Preferred Customer No."; Code[20])
+{
+  TableRelation = Customer."No." where("No." = filter('1*'));
+}
+```
 
----
+6. Relation using the current record filter with `field(filter(...))`
+```al
+field(60; "Customer No. Filtered"; Code[20])
+{
+  TableRelation = Customer."No." where("Currency Code" = field(filter("Currency Filter")));
+}
+```
 
-### 7. Typical developer scenario
+7. Conditional relation with `if ... else`
+```al
+field(70; "Source No."; Code[20])
+{
+  TableRelation =
+    if ("Source Type" = const(Customer)) Customer."No."
+    else if ("Source Type" = const(Vendor)) Vendor."No.";
+}
+```
 
-A field like `Source No.` may point either to a customer or a vendor depending on another field such as `Source Type`.
-
-That is exactly where conditional `TableRelation` becomes useful.
-
----
-
-### 8. Common pitfalls
-
-#### Pitfall 1
-
-Thinking `TableRelation` is only for lookups
-
-* it also affects validation behavior
-
-#### Pitfall 2
-
-Forgetting that the target relation can depend on another field
-
-* conditional syntax is a key exam pattern
-
-## Exam summary
-
-Remember:
-
-* `TableRelation` controls lookup and validation relation.
-* It can be fixed or conditional.
-
-### Possible exam questions
-
-* What does `TableRelation` control on a table field?
-* Why is conditional `TableRelation` a common exam topic?
-* How does `TableRelation` affect lookup and validation behavior?
-
----
+Exam note:
+- `const(...)` means fixed filter value
+- `field(...)` means copy value from another field in the current record
+- `filter(...)` means use a filter expression
+- conditional `TableRelation` is a very common exam pattern
 
 ## 28. SourceTableView Syntax
 
