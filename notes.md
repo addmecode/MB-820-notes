@@ -5720,6 +5720,43 @@ Object ID collisions must be avoided across:
 - your app
 - other apps
 
+### 2a. Microsoft-defined object ranges
+
+Official range overview:
+
+1. `0-49,999`
+- reserved for Business Central base application functionality
+- do not use this range for extensions or customizations
+
+2. `50,000-99,999`
+- used for customer customizations and test/training purposes
+- common for PTE/internal solutions, sandbox work, and learning examples
+
+3. `100,000-999,999`
+- reserved for Microsoft localization objects for specific countries/regions
+- partners should not use this range
+
+4. `1,000,000-69,999,999`
+- RSP object range
+- intended for the Registered Solution Program
+- can be used for partner apps, but Microsoft currently advises new publishers not to request this range
+
+5. `70,000,000-74,999,999`
+- App object range for Business Central online apps
+- this is the range Microsoft currently recommends for new AppSource publishers
+
+Practical interpretation:
+- `base app` = `0-49,999`
+- `partner/customer customizations` = usually `50,000-99,999`
+- `Microsoft localizations` = `100,000-999,999`
+- `older/legacy partner program range` = `1,000,000-69,999,999`
+- `current AppSource app range` = `70,000,000-74,999,999`
+
+Exam note:
+- AppSource apps cannot use arbitrary partner ranges; they must use the range assigned by Microsoft
+- `50,000-99,999` is common in training and PTE scenarios, not for public AppSource apps
+- localization objects in `100,000-999,999` are Microsoft-owned, not general partner space
+
 ### 3. AppSource angle
 AppSource apps must use Microsoft-assigned ranges. This is stricter than a simple internal custom project.
 
@@ -5732,48 +5769,6 @@ AppSource apps must use Microsoft-assigned ranges. This is stricter than a simpl
   }
 ]
 ```
-
----
-
-### 5. Why object ranges matter operationally
-
-Object ranges are not only a formal manifest setting. They help prevent collisions between:
-
-* your custom objects
-* base application objects
-* other apps
-
-This is especially important when packaging, validating, and publishing extensions.
-
----
-
-### 6. Common pitfalls
-
-#### Pitfall 1
-
-Using IDs outside the declared range
-
-* this leads to validation and maintainability problems
-
-#### Pitfall 2
-
-Thinking object numbering is arbitrary in AppSource scenarios
-
-* AppSource ranges are controlled much more strictly
-
-## Exam summary
-
-Remember:
-
-* `idRanges` in `app.json` controls the allowed object IDs.
-* Range compliance matters for analyzers and AppSource validation.
-
-### Possible exam questions
-
-* What is the purpose of `idRanges` in `app.json`?
-* Why do object ID collisions matter in extension development?
-* Why are object ranges especially important for AppSource apps?
-
 ---
 
 ## 31. Description on a Page Field
