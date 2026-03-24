@@ -5628,8 +5628,36 @@ Example:
 RunPageLink = "Salesperson Code" = field(Code);
 ```
 
-Meaning:
-- the target page opens filtered according to the current record
+Full action example:
+```al
+pageextension 50121 "Salespersons Ext." extends "Salespersons/Purchasers"
+{
+  actions
+  {
+    addlast(Processing)
+    {
+      action(OpenAssignedCustomers)
+      {
+        ApplicationArea = All;
+        Caption = 'Assigned Customers';
+        Image = Customer;
+        RunObject = page "Customer List";
+        RunPageLink = "Salesperson Code" = field(Code);
+      }
+    }
+  }
+}
+```
+
+What this does:
+- the action opens `Customer List`
+- `field(Code)` takes the `Code` value from the current salesperson record
+- that value is passed as a filter to the target page field `Salesperson Code`
+- result: the user sees only customers assigned to the current salesperson
+
+Typical use:
+- drilldown actions from one page to related records
+- navigation from header to lines or from master data to linked entries
 
 ### 3. `RunPageView`
 `RunPageView` defines a static sort/filter view on the target page.
@@ -5639,48 +5667,43 @@ Example:
 RunPageView = sorting("No.") where(Blocked = const(false));
 ```
 
+Full action example:
+```al
+pageextension 50122 "Customer List Action Ext." extends "Salespersons/Purchasers"
+{
+  actions
+  {
+    addlast(Processing)
+    {
+      action(OpenActiveCustomers)
+      {
+        ApplicationArea = All;
+        Caption = 'Active Customers';
+        Image = Customer;
+        RunObject = page "Customer List";
+        RunPageView = sorting("No.") where(Blocked = const(false));
+      }
+    }
+  }
+}
+```
+
+What this does:
+- the action opens `Customer List`
+- records are sorted by `No.`
+- only unblocked customers are shown because of `where(Blocked = const(false))`
+- this filter/sort is static and does not depend on the current record
+
+Typical use:
+- opening a page with a predefined business view
+- limiting users to a clean subset such as open, active, or unblocked records
+
 ### 4. Example together
 ```al
 RunObject = page "Customer List";
 RunPageLink = "Salesperson Code" = field(Code);
 RunPageView = sorting("No.") where(Blocked = const(false));
 ```
-
----
-
-### 5. Why they are easy to confuse
-
-Both properties affect the target page, but they solve different problems:
-
-* `RunPageLink` = dynamic context from current record
-* `RunPageView` = static view definition on target page
-
-That is why exam questions often pair them together.
-
----
-
-### 6. Typical developer scenario
-
-An action on Salesperson opens Customer List:
-
-* filtered to the current salesperson with `RunPageLink`
-* sorted and restricted to active customers with `RunPageView`
-
-That is the clearest way to understand the difference.
-
-## Exam summary
-
-Remember:
-
-* `RunPageLink` passes context from current record to target page.
-* `RunPageView` defines the target page's static view.
-
-### Possible exam questions
-
-* What is the difference between `RunPageLink` and `RunPageView`?
-* Which property passes dynamic context from the current record?
-* Which property defines a static view on the target page?
-
 ---
 
 ## 30. Object Ranges
