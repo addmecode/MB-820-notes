@@ -5787,33 +5787,6 @@ AppSource apps must use Microsoft-assigned ranges. This is stricter than a simpl
 
 ---
 
-### 4. Why the exam asks about this
-
-This topic is mainly a confusion check.
-
-Many properties sound descriptive, but only some are truly user-facing in the UI.
-
-For exam purposes, the key contrast is:
-
-* `Caption` = visible label
-* `ToolTip` = visible explanatory help
-* `Description` = metadata, not the normal UI label
-
-## Exam summary
-
-Remember:
-
-* `Description` is not a substitute for `Caption`.
-* For visible user text, think `Caption` and `ToolTip`.
-
-### Possible exam questions
-
-* Why is `Description` not the same as `Caption`?
-* Which properties are user-facing on a page field?
-* What is the exam trap related to `Description` on page fields?
-
----
-
 ## 32. What Can Be Changed in an Object Extension
 
 ### 1. Core idea
