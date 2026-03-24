@@ -6129,6 +6129,53 @@ AppSource publishing must additionally prove that the app is:
 - `dependencies`
 - `idRanges`
 
+### 2a. Full example
+```json
+{
+  "id": "6f9619ff-8b86-d011-b42d-00cf4fc964ff",
+  "name": "Sales Add-on",
+  "publisher": "Adatum",
+  "version": "1.2.0.0",
+  "brief": "Adds sales validation and setup.",
+  "description": "Business Central extension for additional sales checks and setup.",
+  "platform": "26.0.0.0",
+  "application": "26.0.0.0",
+  "runtime": "15.0",
+  "idRanges": [
+    {
+      "from": 50100,
+      "to": 50149
+    }
+  ],
+  "dependencies": [
+    {
+      "id": "11111111-2222-3333-4444-555555555555",
+      "name": "Common Library",
+      "publisher": "Adatum",
+      "version": "1.0.0.0"
+    }
+  ],
+  "contextSensitiveHelpUrl": "https://docs.adatum.com/bc/",
+  "resourceExposurePolicy": {
+    "allowDebugging": false,
+    "allowDownloadingSource": false,
+    "includeSourceInSymbolFile": false,
+    "applyToDevExtension": true
+  }
+}
+```
+
+### 2b. What the key fields really control
+
+- `id` = technical identity of the app; changing it is a big breaking change because table data binding uses the app ID
+- `name` and `publisher` = branding/identity metadata; they can change, but versioning and dependency references must stay aligned
+- `version` = upgrade path and package version
+- `platform` = required Business Central platform version
+- `application` = required application/base app version
+- `runtime` = AL runtime feature level used by the extension
+- `dependencies` = other extensions that must exist at compile/publish time
+- `idRanges` = object ID space allowed for this app
+
 ### 3. Why it matters
 `app.json` affects:
 - compilation
@@ -6154,50 +6201,42 @@ If asked where source visibility/debug exposure is controlled, answer:
 - `app.json`
 - specifically `resourceExposurePolicy`
 
----
+### 6a. Dependency example
 
-### 7. Why `app.json` is so central
+Example:
+```json
+"dependencies": [
+  {
+    "id": "11111111-2222-3333-4444-555555555555",
+    "name": "Common Library",
+    "publisher": "Adatum",
+    "version": "1.0.0.0"
+  }
+]
+```
 
-`app.json` influences much more than app name and version.
+This means:
+- the app cannot compile correctly without symbols for that dependency
+- the dependency must be compatible with the declared version
+- public APIs from that dependency can be used by this app
 
-It affects:
+### 6b. Resource exposure example
 
-* compatibility
-* dependencies
-* allowed object ranges
-* source/debug exposure
-* whether the extension can target a given environment
+Example:
+```json
+"resourceExposurePolicy": {
+  "allowDebugging": true,
+  "allowDownloadingSource": false,
+  "includeSourceInSymbolFile": false,
+  "applyToDevExtension": true
+}
+```
 
-That is why it is one of the most exam-relevant files in an AL project.
-
----
-
-### 8. Common pitfalls
-
-#### Pitfall 1
-
-Treating `app.json` as a passive metadata file
-
-* it directly affects compilation, targeting, and deployment behavior
-
-#### Pitfall 2
-
-Using legacy `showMyCode` wording instead of current `resourceExposurePolicy` thinking
-
-## Exam summary
-
-Remember:
-
-* `app.json` is the extension manifest.
-* It controls identity, dependencies, compatibility, and source exposure policy.
-* `showMyCode` is legacy; `resourceExposurePolicy` is current.
-
-### Possible exam questions
-
-* Why is `app.json` more than just descriptive metadata?
-* What does `resourceExposurePolicy` control?
-* Why is `showMyCode` considered legacy knowledge?
-
+Meaning:
+- dependent apps can debug into this extension if allowed
+- source download is still blocked
+- source is not included in symbol packages
+- the rule can also apply to dev extensions
 ---
 
 ## 37. Context-sensitive Help Property
@@ -6226,6 +6265,96 @@ Supported objects include:
 ### 5. How it works
 - `contextSensitiveHelpUrl` = base location
 - `ContextSensitiveHelpPage` = target help page/article path
+
+Example in `app.json`:
+```json
+"contextSensitiveHelpUrl": "https://docs.adatum.com/bc/",
+"supportedLocales": [
+  "en-US",
+  "en-GB"
+]
+```
+
+Page example:
+```al
+page 50130 "Reward Card"
+{
+  PageType = Card;
+  SourceTable = Customer;
+  ApplicationArea = All;
+  ContextSensitiveHelpPage = 'sales/reward-card';
+
+  layout
+  {
+    area(Content)
+    {
+      group(General)
+      {
+        field("No."; Rec."No.")
+        {
+          ApplicationArea = All;
+          ToolTip = 'Specifies the customer number.';
+        }
+        field(Name; Rec.Name)
+        {
+          ApplicationArea = All;
+          ToolTip = 'Specifies the customer name.';
+        }
+      }
+    }
+  }
+}
+```
+
+Page extension example:
+```al
+pageextension 50131 "Customer Card Help Ext." extends "Customer Card"
+{
+  ContextSensitiveHelpPage = 'sales/customer-rewards';
+
+  layout
+  {
+    addlast(General)
+    {
+      field("Reward Level"; Rec."Customer Price Group")
+      {
+        ApplicationArea = All;
+        ToolTip = 'Specifies the reward level for this customer.';
+      }
+    }
+  }
+}
+```
+
+Important nuance:
+- the final help URL is built from `contextSensitiveHelpUrl` + `ContextSensitiveHelpPage`
+- if `ContextSensitiveHelpPage` is not set, Business Central can only fall back to the app-level help location
+- on a page extension, the property applies to controls added by that extension, not to the whole base page
+
+Request page example:
+```al
+report 50132 "Sales Summary"
+{
+  UsageCategory = ReportsAndAnalysis;
+  ApplicationArea = All;
+  DefaultLayout = RDLC;
+  RDLCLayout = 'SalesSummary.rdl';
+  dataset
+  {
+    dataitem(Customer; Customer)
+    {
+      column(No_; "No.")
+      {
+      }
+    }
+  }
+
+  requestpage
+  {
+    ContextSensitiveHelpPage = 'reports/sales-summary';
+  }
+}
+```
 
 ---
 
@@ -6277,20 +6406,107 @@ Events are a key part of extension-safe Business Central design. They let you ex
 - `BusinessEvent`
 - `InternalEvent`
 
+Example publisher code:
+```al
+codeunit 50140 "Sales Event Publisher"
+{
+  [IntegrationEvent(false, false)]
+  procedure OnBeforeApproveSalesOrder(var SalesHeader: Record "Sales Header"; var IsHandled: Boolean)
+  begin
+  end;
+
+  [BusinessEvent(false)]
+  procedure OnSalesOrderApproved(SalesOrderNo: Code[20]; CustomerNo: Code[20])
+  begin
+  end;
+
+  [InternalEvent(false)]
+  internal procedure OnAfterBuildApprovalBuffer(var TempNameValueBuffer: Record "Name/Value Buffer" temporary)
+  begin
+  end;
+}
+```
+
 ### 3. `IntegrationEvent`
 Use this for public extensibility points. Other extensions can subscribe to it.
+
+Subscriber example:
+```al
+codeunit 50141 "Sales Approval Subscriber"
+{
+  [EventSubscriber(ObjectType::Codeunit, Codeunit::"Sales Event Publisher", 'OnBeforeApproveSalesOrder', '', false, false)]
+  local procedure HandleOnBeforeApproveSalesOrder(var SalesHeader: Record "Sales Header"; var IsHandled: Boolean)
+  begin
+    if SalesHeader."Sell-to Customer No." = '' then
+      exit;
+
+    if SalesHeader.Amount = 0 then begin
+      IsHandled := true;
+      SalesHeader.Status := SalesHeader.Status::Open;
+    end;
+  end;
+}
+```
+
+Why it is used:
+- create extensibility hooks for other apps
+- allow subscribers to influence behavior
+- common for `OnBefore...` and `OnAfter...` patterns
 
 ### 4. `BusinessEvent`
 Represents a business-significant event, often meaningful for business process integration.
 
+Typical shape:
+```al
+[BusinessEvent(false)]
+procedure OnSalesInvoicePosted(PostedInvoiceNo: Code[20]; CustomerNo: Code[20]; PostingDate: Date)
+begin
+end;
+```
+
+Good practice:
+- publish business meaning, not low-level implementation detail
+- keep the contract stable
+- think of it as closer to a public integration contract than to an internal hook
+
 ### 5. `InternalEvent`
 Published for internal use only within the same module. It helps decouple code without creating a public external event contract.
+
+Typical use:
+```al
+[InternalEvent(false)]
+internal procedure OnAfterCalculateDiscount(var SalesLine: Record "Sales Line")
+begin
+end;
+```
+
+Why it is safer:
+- other apps cannot normally subscribe to it
+- you can refactor more freely inside your own solution
+- useful when you want decoupling without public API responsibility
 
 ### 6. Why choice matters
 Publishing an event creates compatibility responsibility. Public events should be added deliberately and their semantics should remain stable.
 
 ### 7. Other event sources
 Also remember platform/system trigger events such as table and page trigger events.
+
+Trigger event subscriber example:
+```al
+codeunit 50142 "Customer Trigger Subscriber"
+{
+  [EventSubscriber(ObjectType::Table, Database::Customer, 'OnAfterValidateEvent', 'Name', false, false)]
+  local procedure CustomerNameValidated(var Rec: Record Customer; var xRec: Record Customer; CurrFieldNo: Integer)
+  begin
+    if Rec.Name <> xRec.Name then;
+  end;
+}
+```
+
+Important nuance:
+- `IntegrationEvent` and `BusinessEvent` are public event contracts
+- `InternalEvent` is internal to the module, but can also be exposed to specific friend modules through `internalsVisibleTo`
+- event type changes are compatibility-sensitive, especially for AppSource apps
 
 ---
 
@@ -6343,14 +6559,80 @@ Common properties include:
 - `AboutTitle`
 - `AboutText`
 
+Example:
+```al
+page 50150 "Sales Onboarding"
+{
+  PageType = Card;
+  SourceTable = "Sales & Receivables Setup";
+  ApplicationArea = All;
+  UsageCategory = Administration;
+  AboutTitle = 'Set up sales before users start working';
+  AboutText = 'This page guides you through the most important sales setup fields such as posting groups and number series.';
+
+  layout
+  {
+    area(Content)
+    {
+      group(General)
+      {
+        field("Customer Nos."; Rec."Customer Nos.")
+        {
+          ApplicationArea = All;
+          ToolTip = 'Specifies the number series for customers.';
+          AboutTitle = 'Define customer numbering';
+          AboutText = 'Choose a number series so new customers get numbers automatically.';
+        }
+      }
+    }
+  }
+
+  actions
+  {
+    area(Processing)
+    {
+      action(OpenPostingSetup)
+      {
+        ApplicationArea = All;
+        Caption = 'Posting Setup';
+        Image = Setup;
+        RunObject = page "General Posting Setup";
+        AboutTitle = 'Review posting setup';
+        AboutText = 'Open the posting setup page to confirm how sales transactions will post to the G/L.';
+      }
+    }
+  }
+}
+```
+
 ### 4. Why “sequential”
 The idea is to guide the user through a series of learning points instead of only showing isolated tooltip text.
+
+What this really means:
+- there is no separate AL object called "Sequential Tip"
+- the sequence is created by combining multiple teaching tips across page, fields, parts, and actions
+- this is often used in onboarding flows, setup pages, and guided tours
 
 ### 5. Why it matters
 This topic belongs to user assistance and feature discoverability. It is less about business logic and more about guided learning inside the app.
 
+Important rules:
+- `AboutTitle` and `AboutText` must both be set for the teaching tip to appear
+- teaching tips are a web client feature
+- they are different from `ToolTip`
+
+Difference to remember:
+- `ToolTip` = short field/action help
+- `AboutTitle` + `AboutText` = teaching tip / onboarding guidance
+- context-sensitive help = external help article link system
+
 ### 6. Clarify
 If by “sequential tips” you meant a different BC feature, this section should be refined.
+
+Common limitations:
+- not every page type shows page-level teaching tips
+- page-level teaching tips are ignored on page types such as `RoleCenter`, `NavigatePage`, `ConfirmationDialog`, `StandardDialog`, and `HeadlinePart`
+- on lookup pages, the tip is not shown automatically in the same way as on normal pages
 
 ---
 
@@ -6415,6 +6697,88 @@ Not every error automatically becomes a collected error. The method context and 
 
 ### 6. Important warning
 Clearing collected errors does not automatically roll back database changes. Error collection is about error handling behavior, not automatic transaction rollback.
+
+Example:
+```al
+codeunit 50160 "Customer Validation Mgt."
+{
+  [ErrorBehavior(ErrorBehavior::Collect)]
+  procedure ValidateCustomerForPosting(var Customer: Record Customer)
+  var
+    Errors: List of [ErrorInfo];
+    CustomerError: ErrorInfo;
+    ErrorItem: ErrorInfo;
+    ErrorText: Text;
+  begin
+    if Customer."Customer Posting Group" = '' then begin
+      CustomerError := ErrorInfo.Create(
+        StrSubstNo('Customer %1 is missing Customer Posting Group.', Customer."No."),
+        true,
+        Customer,
+        Customer.FieldNo("Customer Posting Group"));
+      Error(CustomerError);
+    end;
+
+    if Customer."Gen. Bus. Posting Group" = '' then begin
+      CustomerError := ErrorInfo.Create(
+        StrSubstNo('Customer %1 is missing Gen. Bus. Posting Group.', Customer."No."),
+        true,
+        Customer,
+        Customer.FieldNo("Gen. Bus. Posting Group"));
+      Error(CustomerError);
+    end;
+
+    if System.HasCollectedErrors() then begin
+      Errors := System.GetCollectedErrors(true);
+      foreach ErrorItem in Errors do
+        ErrorText += ErrorItem.Message + '\';
+
+      Message(ErrorText);
+    end;
+  end;
+}
+```
+
+What this shows:
+- the procedure continues collecting errors inside the `[ErrorBehavior(ErrorBehavior::Collect)]` scope
+- each `ErrorInfo.Create(..., true, ...)` creates a collectible error with record/field context
+- `GetCollectedErrors(true)` returns the list and clears the collection
+- if you do not clear/handle collected errors, Business Central shows the aggregated error at the end of the scope
+
+Batch validation example:
+```al
+[ErrorBehavior(ErrorBehavior::Collect)]
+procedure ValidateCustomers(var Customer: Record Customer)
+begin
+  if Customer.FindSet() then
+    repeat
+      if Customer."Customer Posting Group" = '' then
+        Error(ErrorInfo.Create(
+          StrSubstNo('Customer %1 is missing Customer Posting Group.', Customer."No."),
+          true,
+          Customer,
+          Customer.FieldNo("Customer Posting Group")));
+
+      if Customer."Gen. Bus. Posting Group" = '' then
+        Error(ErrorInfo.Create(
+          StrSubstNo('Customer %1 is missing Gen. Bus. Posting Group.', Customer."No."),
+          true,
+          Customer,
+          Customer.FieldNo("Gen. Bus. Posting Group")));
+    until Customer.Next() = 0;
+end;
+```
+
+When to use it:
+- pre-posting checks
+- import validation
+- assisted setup validation
+- batch master data cleanup checks
+
+When not to rely on it alone:
+- when rollback behavior is critical
+- when side effects should not happen before all checks pass
+- when you need transactional isolation, use patterns such as `Codeunit.Run` and proper transaction design
 
 ---
 
