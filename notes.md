@@ -6659,6 +6659,38 @@ This is useful in validation scenarios where you want to show all detected probl
 - `System.GetCollectedErrors()`
 - `System.ClearCollectedErrors()`
 
+About the `ErrorBehavior` parameter:
+- for collected errors, the relevant option is `ErrorBehavior::Collect`
+- there is no second commonly used alternative enum member such as `Throw`
+- the normal "stop immediately" behavior is simply the default when you do not use collect behavior
+
+So in practice:
+- `[ErrorBehavior(ErrorBehavior::Collect)]` = collectible errors are gathered within the method scope
+- no `ErrorBehavior` attribute = regular error behavior, so `Error(...)` stops execution immediately
+
+Related nuance:
+- even inside a collect scope, an error must still be collectible to be gathered
+- `ErrorInfo` can be marked collectible
+- a non-collectible error still stops execution immediately
+
+Example contrast:
+```al
+[ErrorBehavior(ErrorBehavior::Collect)]
+procedure ValidateWithCollection()
+begin
+  Error(ErrorInfo.Create('Collectible validation error', true));
+end;
+
+procedure ValidateWithoutCollection()
+begin
+  Error('Normal error');
+end;
+```
+
+Meaning:
+- in `ValidateWithCollection`, the collectible error can be gathered and processed later in that scope
+- in `ValidateWithoutCollection`, the error stops execution immediately
+
 ### 4. Example scenario
 Before posting, validate several conditions such as:
 - required setup exists
@@ -6678,13 +6710,26 @@ Example:
 ```al
 codeunit 50160 "Customer Validation Mgt."
 {
+  procedure ShowCustomerValidationResult(var Customer: Record Customer)
+  var
+    Errors: List of [ErrorInfo];
+    ErrorItem: ErrorInfo;
+    ErrorText: Text;
+  begin
+    Errors := CollectCustomerValidationErrors(Customer);
+
+    foreach ErrorItem in Errors do
+      ErrorText += ErrorItem.Message + '\';
+
+    if ErrorText <> '' then
+      Message(ErrorText);
+  end;
+
   [ErrorBehavior(ErrorBehavior::Collect)]
-  procedure ValidateCustomerForPosting(var Customer: Record Customer)
+  local procedure CollectCustomerValidationErrors(var Customer: Record Customer): List of [ErrorInfo]
   var
     Errors: List of [ErrorInfo];
     CustomerError: ErrorInfo;
-    ErrorItem: ErrorInfo;
-    ErrorText: Text;
   begin
     if Customer."Customer Posting Group" = '' then begin
       CustomerError := ErrorInfo.Create(
@@ -6704,22 +6749,20 @@ codeunit 50160 "Customer Validation Mgt."
       Error(CustomerError);
     end;
 
-    if System.HasCollectedErrors() then begin
+    if System.HasCollectedErrors() then
       Errors := System.GetCollectedErrors(true);
-      foreach ErrorItem in Errors do
-        ErrorText += ErrorItem.Message + '\';
 
-      Message(ErrorText);
-    end;
+    exit(Errors);
   end;
 }
 ```
 
 What this shows:
-- the procedure continues collecting errors inside the `[ErrorBehavior(ErrorBehavior::Collect)]` scope
+- the collectible errors are raised inside the `[ErrorBehavior(ErrorBehavior::Collect)]` scope
 - each `ErrorInfo.Create(..., true, ...)` creates a collectible error with record/field context
-- `GetCollectedErrors(true)` returns the list and clears the collection
+- `GetCollectedErrors(true)` returns the list and clears the collection before leaving the collect scope
 - if you do not clear/handle collected errors, Business Central shows the aggregated error at the end of the scope
+- keeping validation and presentation in separate procedures is often cleaner than mixing both concerns
 
 Batch validation example:
 ```al
@@ -6776,33 +6819,3 @@ Before posting, you may want to validate:
 * customer/vendor data is complete
 
 Error collection allows those problems to be gathered in one pass instead of stopping at the first issue.
-
----
-
-### 9. Common pitfalls
-
-#### Pitfall 1
-
-Assuming collected errors automatically solve transaction behavior too
-
-* they do not replace transaction management
-
-#### Pitfall 2
-
-Assuming every error automatically becomes collectible
-
-* the method context and error behavior must support it
-
-## Exam summary
-
-Remember:
-
-* `ErrorBehavior::Collect` enables multi-error collection behavior.
-* Error collection is useful for batch validation scenarios.
-* It does not replace transaction management.
-
-### Possible exam questions
-
-* What problem does `ErrorBehavior::Collect` solve?
-* Why does error collection not automatically replace transaction management?
-* Which system methods are used to inspect collected errors?
