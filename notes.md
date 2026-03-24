@@ -5914,8 +5914,6 @@ Think like this:
 ### 1. What it is
 `rad.json` is a generated file used by RAD publishing workflows in the AL toolchain.
 
-It is tooling metadata, not business logic.
-
 ### 2. Why it exists
 It helps development tooling track changed application objects for faster publish loops in workspace/project scenarios.
 
@@ -5935,35 +5933,48 @@ RAD publish is fast and useful during development, but it does not fully replace
 
 If a developer assumes RAD publish behaves exactly like a full publish, they can misunderstand what was really deployed.
 
----
+### 4a. How RAD publish works
 
-### 5. Common pitfalls
+RAD publish uses delta compilation.
 
-#### Pitfall 1
+That means:
+- the AL tooling tracks only changed objects during the current RAD session
+- those changes are written to `rad.json`
+- publishing can then send only the delta instead of rebuilding and republishing the full app package
 
-Trying to manually edit `rad.json`
+What `rad.json` stores:
+- metadata about changed application objects in the current RAD session
+- changed page customizations
+- changed profiles
 
-* it is generated tooling metadata
+Important behavior:
+- `rad.json` is updated on build, publish, and debug actions
+- it is not meant for manual editing
+- if you close VS Code without build, publish, or debug, RAD changes from that session can be lost
 
-#### Pitfall 2
+What RAD publish does not include like a normal full publish:
+- translation files
+- permission files
+- custom Word/RDLC report layouts
+- table data
+- web service definitions
 
-Treating RAD publish as a full replacement for complete publish/validation flow
+Because of that:
+- RAD publish is good for fast inner-loop development
+- RAD publish is not the final validation/deployment mechanism
+- after larger refactoring, rename operations, or failed RAD publish, do a full publish
 
-* it is useful for speed, not for final verification
+Practical flow:
+1. Change one or more AL objects.
+2. Build or start RAD publish/debug.
+3. AL tooling records changed objects in `rad.json`.
+4. RAD publish sends only that delta to the target environment.
+5. After a successful RAD publish, the RAD file is cleared or deleted.
 
-## Exam summary
-
-Remember:
-
-* `rad.json` is generated tooling metadata for RAD publish.
-* It should not be manually maintained.
-
-### Possible exam questions
-
-* What is `rad.json` used for in the AL development workflow?
-* Why should developers not edit `rad.json` manually?
-* Why is RAD publish not a perfect replacement for a full publish?
-
+Exam note:
+- `rad.json` is temporary tooling metadata for fast publishing
+- it does not describe the whole app manifest like `app.json`
+- final app state should be validated with full publish, not only RAD publish
 ---
 
 ## 34. Azure Apps
