@@ -5026,19 +5026,6 @@ Use interfaces when:
 - you want plugin-like architecture
 - business logic should depend on a contract rather than a concrete codeunit
 
----
-
-### 5. Why interfaces matter so much in extension architecture
-
-Interfaces are one of the cleanest ways to reduce coupling in AL.
-
-Instead of depending on one specific codeunit, business logic can depend on a contract. That makes it easier to:
-
-* replace implementations
-* test alternative behavior
-* support extension-friendly architecture
-
----
 
 ### 6. Typical developer scenario
 
@@ -5049,45 +5036,6 @@ Suppose pricing can come from:
 * an external pricing engine
 
 If code depends on an interface like `IPriceProvider`, then the rest of the solution does not need to know which implementation is currently used.
-
----
-
-### 7. Most important rules and practices
-
-* Use interfaces when multiple implementations are realistic.
-* Depend on contracts instead of concrete codeunits when extensibility matters.
-* Keep interface procedures focused and stable.
-
----
-
-### 8. Common pitfalls
-
-#### Pitfall 1
-
-Using interfaces where there will only ever be one tiny implementation and no real abstraction benefit
-
-* abstraction should solve a real design problem
-
-#### Pitfall 2
-
-Confusing the interface with the implementation
-
-* interface = contract
-* codeunit = implementation
-
-## Exam summary
-
-Remember:
-
-* Interfaces define contracts, not implementations.
-* Codeunits can implement interfaces.
-* They help reduce coupling and improve extensibility.
-
-### Possible exam questions
-
-* What is the difference between an interface and its implementation?
-* Why do interfaces help reduce coupling in AL?
-* When should a codeunit depend on an interface rather than a concrete codeunit?
 
 ---
 
