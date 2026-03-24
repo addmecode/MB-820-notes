@@ -5295,6 +5295,102 @@ Typical contents:
 - URLs and integration settings
 - defaults and feature toggles
 
+Example AL code:
+
+```al
+table 50100 "My App Setup"
+{
+  DataClassification = CustomerContent;
+
+  fields
+  {
+    field(1; "Primary Key"; Code[10])
+    {
+      DataClassification = SystemMetadata;
+    }
+    field(10; "Customer No. Series"; Code[20])
+    {
+      TableRelation = "No. Series";
+    }
+    field(20; "Service URL"; Text[250])
+    {
+    }
+    field(30; "Feature Enabled"; Boolean)
+    {
+    }
+  }
+
+  keys
+  {
+    key(PK; "Primary Key")
+    {
+      Clustered = true;
+    }
+  }
+}
+```
+
+```al
+page 50100 "My App Setup"
+{
+  PageType = Card;
+  SourceTable = "My App Setup";
+  ApplicationArea = All;
+  UsageCategory = Administration;
+
+  layout
+  {
+    area(Content)
+    {
+      group(General)
+      {
+        field("Customer No. Series"; Rec."Customer No. Series")
+        {
+          ApplicationArea = All;
+        }
+        field("Service URL"; Rec."Service URL")
+        {
+          ApplicationArea = All;
+        }
+        field("Feature Enabled"; Rec."Feature Enabled")
+        {
+          ApplicationArea = All;
+        }
+      }
+    }
+  }
+
+  trigger OnOpenPage()
+  var
+    SetupMgt: Codeunit "My App Setup Mgt.";
+  begin
+    SetupMgt.GetRecordOnce(Rec);
+  end;
+}
+```
+
+```al
+codeunit 50100 "My App Setup Mgt."
+{
+  procedure GetRecordOnce(var Setup: Record "My App Setup")
+  begin
+    if not Setup.Get('SETUP') then begin
+      Setup.Init();
+      Setup."Primary Key" := 'SETUP';
+      Setup.Insert();
+    end;
+  end;
+}
+```
+
+What this shows:
+
+* one logical setup record per company
+* configuration fields such as URL, feature toggle, and No. Series
+* a setup page for maintenance
+* helper code to ensure the setup record exists
+* page logic that creates/loads the setup record automatically when the page opens
+
 ### 2. No. Series pattern
 Business Central has a standard numbering mechanism: No. Series.
 
@@ -5315,6 +5411,27 @@ Why it is useful:
 - reduces coupling
 - isolates mapping logic
 - makes external contract changes easier to absorb
+Example:
+```al
+codeunit 50110 "Customer Import Adapter"
+{
+  procedure MapExternalCustomerToBC(ExternalCustomer: JsonObject; var Customer: Record Customer)
+  var
+    Token: JsonToken;
+  begin
+    if ExternalCustomer.Get('number', Token) then
+      Customer.Validate("No.", CopyStr(Token.AsValue().AsText(), 1, MaxStrLen(Customer."No.")));
+
+    if ExternalCustomer.Get('displayName', Token) then
+      Customer.Validate(Name, CopyStr(Token.AsValue().AsText(), 1, MaxStrLen(Customer.Name)));
+
+    if ExternalCustomer.Get('phoneNumber', Token) then
+      Customer.Validate("Phone No.", CopyStr(Token.AsValue().AsText(), 1, MaxStrLen(Customer."Phone No.")));
+  end;
+}
+```
+
+This adapter isolates external field names such as `displayName` from the internal BC table structure.
 
 ### 4. Singleton pattern
 In BC discussions, singleton can mean:
@@ -5322,60 +5439,31 @@ In BC discussions, singleton can mean:
 - one logical setup record concept
 
 Do not confuse a single setup record with object lifetime semantics from other languages.
+Example:
+```al
+codeunit 50111 "Session Cache Mgt."
+{
+  SingleInstance = true;
+
+  var
+    LastCustomerNo: Code[20];
+
+  procedure SetLastCustomer(CustomerNo: Code[20])
+  begin
+    LastCustomerNo := CustomerNo;
+  end;
+
+  procedure GetLastCustomer(): Code[20]
+  begin
+    exit(LastCustomerNo);
+  end;
+}
+```
+
+`SingleInstance = true` gives one codeunit instance per session. It is not the same as storing one setup record in the database.
 
 ---
 
-### 5. Why these patterns appear together
-
-These patterns are common in Business Central because they solve recurring application design problems:
-
-* setup table = where configuration lives
-* No. Series = how numbering should work in a BC-standard way
-* adapter = how to isolate external contracts
-* singleton-like access = how to centralize access to setup or service logic
-
----
-
-### 6. Typical developer scenario
-
-A real extension may use all of them together:
-
-* setup table stores API URL and No. Series code
-* No. Series generates document identifiers
-* adapter maps external payload into BC records
-* one management codeunit centralizes setup access
-
----
-
-### 7. Common pitfalls
-
-#### Pitfall 1
-
-Inventing custom numbering logic when standard No. Series would fit
-
-#### Pitfall 2
-
-Spreading configuration across many places instead of using a setup table
-
-#### Pitfall 3
-
-Mixing external payload mapping directly into business logic instead of isolating it in an adapter
-
-## Exam summary
-
-Remember:
-
-* Setup tables centralize configuration.
-* No. Series is the standard BC numbering approach.
-* Adapter helps translate external structures into BC-friendly logic.
-
-### Possible exam questions
-
-* Why is a setup table pattern so common in Business Central?
-* Why should you usually use standard No. Series instead of inventing custom numbering?
-* What problem does the adapter pattern solve in integrations?
-
----
 
 ## 27. TableRelation Syntax
 
