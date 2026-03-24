@@ -9,7 +9,7 @@ These notes are meant for learning, not only for last-minute revision. Each topi
 
 ---
 ## 1. HttpClient
-### 1. What is `HttpClient`
+### 1. What is HttpClient
 `HttpClient` in AL is the standard way to send **outbound HTTP/HTTPS requests** from Business Central to another system.
 To expose Business Central, you usually use:
 * API pages
@@ -43,7 +43,7 @@ Practical interpretation for the exam:
 
 ---
 
-### 2. Main AL types used with `HttpClient`
+### 2. Main AL types used with HttpClient
 
 In practice, you almost never use only `HttpClient`. A normal call uses several AL types together:
 
@@ -66,7 +66,7 @@ How to understand them:
 
 You can use:
 
-#### Option 1: shortcut methods on `HttpClient`
+#### Option 1: shortcut methods on HttpClient
 
 Examples:
 
@@ -77,7 +77,7 @@ Examples:
 
 This is fine for simple calls.
 
-#### Option 2: `HttpRequestMessage` + `Client.Send(...)`
+#### Option 2: HttpRequestMessage + Client.Send(...)
 
 This is the more flexible pattern and the one you should know best for the exam.
 
@@ -1130,7 +1130,7 @@ Permissions =
 
 This applies to **records in the table**, not to the table object itself.
 
-#### Important: `table` vs `tabledata`
+#### Important: table vs tabledata
 
 This is a very common exam trap:
 
@@ -1141,7 +1141,7 @@ In real business scenarios, what you usually care about is `tabledata`. Data ope
 
 ---
 
-### 4. Permissions inside an AL object (`Permissions` property)
+### 4. Permissions inside an AL object (Permissions property)
 
 You can also grant required permissions **at object level**, for example in a `codeunit`, `report`, `page`, or `query`. This is done with the `Permissions` property.
 
@@ -1757,7 +1757,7 @@ Important:
 
 ---
 
-### 5. `Session.LogMessage`
+### 5. Session.LogMessage
 
 `Session.LogMessage(...)` is the main AL API for custom telemetry.
 
@@ -1772,7 +1772,7 @@ This is the method you should think of first when the exam asks how to emit cust
 
 ---
 
-### 6. Main parameters of `Session.LogMessage`
+### 6. Main parameters of Session.LogMessage
 
 Important parameters:
 
@@ -1834,7 +1834,7 @@ Common values:
 * keep dimensions short, structured, and consistent across events
 ---
 
-### 7. `TelemetryScope`
+### 7. TelemetryScope
 
 Important values:
 
@@ -1881,7 +1881,7 @@ Simple rule:
 
 ---
 
-### 8. Why `EventId` matters so much
+### 8. Why EventId matters so much
 
 Poor telemetry design often means:
 
@@ -2044,7 +2044,7 @@ You should know these trigger families:
 
 ### 4. Meaning of the triggers
 
-#### `OnCheckPreconditions...`
+#### OnCheckPreconditions...
 
 Verify whether the upgrade is allowed to proceed.
 
@@ -2053,7 +2053,7 @@ Examples:
 * required source data exists
 * the current data state is compatible with the upgrade path
 
-#### `OnUpgrade...`
+#### OnUpgrade...
 
 Perform the actual migration.
 
@@ -2063,7 +2063,7 @@ Examples:
 * create replacement records
 * transform old formats into new ones
 
-#### `OnValidateUpgrade...`
+#### OnValidateUpgrade...
 
 Check whether the migration result is correct.
 
@@ -2168,7 +2168,7 @@ Simple rule:
 * if the logic is global for the whole tenant/database, use `OnUpgradePerDatabase()`
 ---
 
-### 6. `ModuleInfo`
+### 6. ModuleInfo
 
 `ModuleInfo` provides runtime metadata about the app/module in the tenant context.
 
@@ -2244,13 +2244,13 @@ That is why `ModuleInfo` is so important in upgrades: it helps you decide what m
 
 ---
 
-### 7. `DataVersion` vs `AppVersion`
+### 7. DataVersion vs AppVersion
 
-#### `AppVersion`
+#### AppVersion
 
 * the package version currently being installed or upgraded to
 
-#### `DataVersion`
+#### DataVersion
 
 * the version of the app data that was last successfully installed or upgraded to
 
@@ -2316,7 +2316,7 @@ So in real upgrade logic:
 
 ---
 
-### 8. `ModuleDependencyInfo`
+### 8. ModuleDependencyInfo
 
 `ModuleDependencyInfo` is useful when the upgrade path depends on installed dependencies.
 
@@ -2364,7 +2364,7 @@ What this example shows:
 
 ---
 
-### 9. `SessionInformation`
+### 9. SessionInformation
 
 `SessionInformation` is useful for runtime/session diagnostics during upgrade execution.
 
@@ -2595,7 +2595,7 @@ Remember:
 ---
 
 ## 8. DataTransfer Object
-### 1. What `DataTransfer` is
+### 1. What DataTransfer is
 
 `DataTransfer` is an AL data type used for high-performance bulk data movement between tables.
 
@@ -3002,11 +3002,11 @@ Simple memory aid:
 * inspect offline in VS Code
 ---
 
-### 5. `launch.json` vs `app.json`
+### 5. launch.json vs app.json
 
 This distinction is one of the easiest exam traps.
 
-#### `.vscode/launch.json`
+#### .vscode/launch.json
 
 Controls:
 
@@ -3015,7 +3015,7 @@ Controls:
 * authentication
 * attach/snapshot settings
 
-#### `app.json`
+#### app.json
 
 Controls:
 
@@ -3029,7 +3029,7 @@ So:
 
 ---
 
-### 6. `resourceExposurePolicy`
+### 6. resourceExposurePolicy
 
 Modern source/debug exposure is controlled through:
 
@@ -3207,13 +3207,13 @@ Simple interpretation:
 
 ### 4. Meaning of states
 
-#### `Pending`
+#### Pending
 
 * the member is still usable
 * the compiler raises a warning
 * consumers are told to move away from it
 
-#### `Removed`
+#### Removed
 
 * usage is blocked
 * the member is treated as unavailable
@@ -3291,7 +3291,7 @@ So global procedures must be treated as versioned contract surface.
 
 ---
 
-### 7. Why `internal` matters
+### 7. Why internal matters
 
 If a procedure is not intended for external use, prefer:
 
@@ -3591,12 +3591,7 @@ Simple rule:
 * one extension package for the lowest version is possible only if you intentionally develop to the lowest common denominator
 * if you want to use newer features from BC `24` or `25`, one BC `23` package is no longer enough
 
-
-### 6. Why this matters
-A newer runtime can unlock newer AL features, but it can also make the app incompatible with older Business Central versions.
-
----
-### 8. Typical developer scenario
+### 2. Typical developer scenario
 
 Suppose your extension uses a newer AL feature introduced in a newer runtime.
 
@@ -3612,7 +3607,7 @@ That is why runtime choice is both a feature decision and a compatibility decisi
 
 ---
 
-### 9. Most important rules and practices
+### 3. Most important rules and practices
 
 * Do not confuse `application` with `runtime`.
 * Use `runtime` to think about AL feature compatibility.
@@ -3699,7 +3694,7 @@ BC tests often validate more than pure “unit” logic. They can cover:
 - errors and confirmations
 - integration-related behavior
 
-### 3. `TestIsolation`
+### 3. TestIsolation
 `TestIsolation` controls rollback behavior between tests.
 
 Values:
@@ -3863,7 +3858,7 @@ Simple rule:
 * use `AutoCommit` when the tested code does need `COMMIT`
 * add `TestIsolation = Function` when you still want clean rollback between tests
 
-### 5. `CommitBehavior`
+### 5. CommitBehavior
 `CommitBehavior` controls explicit `COMMIT` usage inside scope. It helps keep tests deterministic.
 
 Important nuance:
@@ -3900,7 +3895,7 @@ Remember:
 * implicit commit behavior from `Codeunit.Run` is not blocked by this attribute
 
 
-### 6. `ErrorBehavior`
+### 6. ErrorBehavior
 `ErrorBehavior::Collect` allows collectible errors to be gathered instead of stopping at the first error.
 
 What it means:
@@ -4635,7 +4630,7 @@ Streams are used for:
 - temporary in-memory data
 - integration content handling
 
-### 3. `Temp Blob`
+### 3. Temp Blob
 `Temp Blob` is the standard helper codeunit for temporary stream storage in memory.
 
 Why it is useful:
@@ -4675,7 +4670,7 @@ Typical practical extension:
 * reopen it with `InStream`
 * pass it to `DownloadFromStream(...)`, upload logic, or integration code
 
-### 4. `DownloadFromStream`
+### 4. DownloadFromStream
 This sends stream content to the client as a downloadable file.
 
 ```al
@@ -4703,7 +4698,7 @@ Use a FlowField when the value should be derived from other data, such as:
 - `FieldClass = FlowField`
 - `CalcFormula = ...`
 
-### 4. Common `CalcFormula` types
+### 4. Common CalcFormula types
 * `Sum` -> adds values from matching records, for example total amount
 * `Average` -> calculates the average value from matching records
 * `Count` -> counts how many matching records exist
@@ -4719,7 +4714,7 @@ Simple intuition:
 * `Lookup` = fetch one related value
 * `Min`, `Max` = boundary values from the matching set
 
-### 5. Filter construction inside `CalcFormula`
+### 5. Filter construction inside CalcFormula
 Common pieces:
 * `const(...)` -> uses one fixed constant value in the filter
 * `field(...)` -> takes the filter value from another field on the current record
@@ -4796,7 +4791,7 @@ Access modifiers control who can use members and therefore affect:
 - breaking changes
 - size of your public API surface
 
-### 2. `internal`
+### 2. internal
 `internal` means the member is only accessible inside the same extension/module.
 
 Use it when:
@@ -4804,7 +4799,7 @@ Use it when:
 - it is an implementation detail
 - you want freedom to refactor later
 
-### 3. `protected`
+### 3. protected
 `protected` has a narrower meaning in AL than in many OOP languages.
 
 Exact visibility:
@@ -5229,7 +5224,7 @@ JsonObj.WriteTo(JsonText);
 
 ## 24. Style and StyleExpr on Page Fields
 
-### 2. `Style`
+### 2. Style
 `Style` defines which visual style should be used, for example:
 - `Attention`
 - `Favorable`
@@ -5238,7 +5233,7 @@ JsonObj.WriteTo(JsonText);
 
 ![alt text](image.png)
 
-### 3. `StyleExpr`
+### 3. StyleExpr
 `StyleExpr` controls whether the style should actually be applied.
 
 ### 4. Example
@@ -5274,7 +5269,7 @@ No.
 ### 2. Why this is confusing
 `app.json` contains manifest metadata such as app identity, version, dependencies, platform, application, and runtime. That makes it easy to assume every version-related concept lives there.
 
-### 3. Where `DataVersion` belongs
+### 3. Where DataVersion belongs
 `DataVersion` is runtime/module metadata and is read from `ModuleInfo`.
 
 ### 4. Why it matters
@@ -5490,7 +5485,7 @@ TableRelation =
   else if ("Source Type" = const(Vendor)) Vendor."No.";
 ```
 
-### 5. More `TableRelation` syntax variants
+### 5. More TableRelation syntax variants
 
 Common patterns:
 
@@ -5620,7 +5615,7 @@ Here `SourceTableView` is defined in the page object header, together with prope
 ### 1. Why these properties matter
 These two properties are easy to confuse, but they solve different problems.
 
-### 2. `RunPageLink`
+### 2. RunPageLink
 `RunPageLink` passes dynamic filters from the current record to the target page.
 
 Example:
@@ -5659,7 +5654,7 @@ Typical use:
 - drilldown actions from one page to related records
 - navigation from header to lines or from master data to linked entries
 
-### 3. `RunPageView`
+### 3. RunPageView
 `RunPageView` defines a static sort/filter view on the target page.
 
 Example:
@@ -5794,7 +5789,7 @@ Extensions can add and modify within supported boundaries, but they cannot freel
 
 ### 2. By extension type
 
-#### `tableextension`
+#### tableextension
 
 Can:
 - add new fields
@@ -5813,7 +5808,7 @@ Typical use:
 - add custom business data to standard tables
 - add secondary keys for custom access patterns
 
-#### `pageextension`
+#### pageextension
 
 Can:
 - add fields, groups, parts, and actions
@@ -5832,7 +5827,7 @@ Typical use:
 - add custom fields to card/list pages
 - add actions to navigate or run processes
 
-#### `enumextension`
+#### enumextension
 
 Can:
 - add new enum values
@@ -5845,7 +5840,7 @@ Cannot:
 Typical use:
 - extend business options such as document type, source type, or workflow states
 
-#### `reportextension`
+#### reportextension
 
 Can:
 - add new datasets in supported areas
@@ -5862,7 +5857,7 @@ Typical use:
 - add custom columns to an existing report
 - provide an additional Word/RDLC/Excel layout
 
-#### `permissionsetextension`
+#### permissionsetextension
 
 Can:
 - add permissions to an existing permission set
@@ -5874,7 +5869,7 @@ Cannot:
 Typical use:
 - grant access to custom tables, pages, or codeunits together with a standard role
 
-#### `profileextension`
+#### profileextension
 
 Can:
 - customize role center-related profile settings in supported ways
@@ -5887,7 +5882,7 @@ Cannot:
 Typical use:
 - tailor user experience for a role without creating everything from scratch
 
-#### `pagecustomization`
+#### pagecustomization
 
 Can:
 - customize layout and actions for a specific profile
@@ -5922,18 +5917,12 @@ It helps development tooling track changed application objects for faster publis
 - not intended for manual editing
 - related to development workflow, not runtime business behavior
 
-### 4. Why it matters
+### 4. Why it matters and how RAD publish works
 RAD publish is fast and useful during development, but it does not fully replace a complete publish/validation flow.
-
----
-
-### 4. Why developers should care at all
 
 `rad.json` matters mainly because it explains some behavior of fast inner-loop publishing.
 
 If a developer assumes RAD publish behaves exactly like a full publish, they can misunderstand what was really deployed.
-
-### 4a. How RAD publish works
 
 RAD publish uses delta compilation.
 
@@ -6184,8 +6173,8 @@ AppSource publishing must additionally prove that the app is:
 - analyzer behavior
 - extension exposure policy
 
-### 4. `resourceExposurePolicy`
-Modern source/debug exposure settings live here.
+### 4. resourceExposurePolicy and showMyCode
+Modern source/debug exposure settings live in `resourceExposurePolicy`.
 
 Important flags:
 - `allowDebugging`
@@ -6193,15 +6182,11 @@ Important flags:
 - `includeSourceInSymbolFile`
 - `applyToDevExtension`
 
-### 5. `showMyCode`
-This is old terminology. For current BC, the exam-safe answer is `resourceExposurePolicy`.
-
-### 6. Common confusion
-If asked where source visibility/debug exposure is controlled, answer:
+`showMyCode` is old terminology. For current BC, the exam-safe answer is:
 - `app.json`
 - specifically `resourceExposurePolicy`
 
-### 6a. Dependency example
+### 5. Dependency example
 
 Example:
 ```json
@@ -6220,7 +6205,7 @@ This means:
 - the dependency must be compatible with the declared version
 - public APIs from that dependency can be used by this app
 
-### 6b. Resource exposure example
+### 6. Resource exposure example
 
 Example:
 ```json
@@ -6388,7 +6373,7 @@ codeunit 50140 "Sales Event Publisher"
 }
 ```
 
-### 3. `IntegrationEvent`
+### 3. IntegrationEvent
 Use this for public extensibility points. Other extensions can subscribe to it.
 
 Subscriber example:
@@ -6414,7 +6399,7 @@ Why it is used:
 - allow subscribers to influence behavior
 - common for `OnBefore...` and `OnAfter...` patterns
 
-### 4. `BusinessEvent`
+### 4. BusinessEvent
 Represents a business-significant event, often meaningful for business process integration.
 
 Typical shape:
@@ -6430,7 +6415,7 @@ Good practice:
 - keep the contract stable
 - think of it as closer to a public integration contract than to an internal hook
 
-### 5. `InternalEvent`
+### 5. InternalEvent
 Published for internal use only within the same module. It helps decouple code without creating a public external event contract.
 
 Typical use:
@@ -6476,7 +6461,7 @@ Important nuance:
 - `InternalEvent` is internal to the module, but can also be exposed to specific friend modules through `internalsVisibleTo`
 - event type changes are compatibility-sensitive, especially for AppSource apps
 
-### 7a. `IntegrationEvent` vs `BusinessEvent`
+### 7a. IntegrationEvent vs BusinessEvent
 
 `IntegrationEvent`:
 - general extensibility hook
@@ -6626,8 +6611,7 @@ What this really means:
 - the sequence is created by combining multiple teaching tips across page, fields, parts, and actions
 - this is often used in onboarding flows, setup pages, and guided tours
 
-### 5. Why it matters
-Important rules:
+### 5. Key rules and limitations
 - `AboutTitle` and `AboutText` must both be set for the teaching tip to appear
 - teaching tips are a web client feature
 - they are different from `ToolTip`
@@ -6798,24 +6782,3 @@ When not to rely on it alone:
 - when rollback behavior is critical
 - when side effects should not happen before all checks pass
 - when you need transactional isolation, use patterns such as `Codeunit.Run` and proper transaction design
-
----
-
-### 7. Why error collection is useful
-
-Without error collection, validation often fails on the first error only.
-
-With error collection, a process can gather several problems and present them together. This is especially useful in validation-heavy scenarios.
-
----
-
-### 8. Typical developer scenario
-
-Before posting, you may want to validate:
-
-* setup exists
-* dimensions are valid
-* dates are open
-* customer/vendor data is complete
-
-Error collection allows those problems to be gathered in one pass instead of stopping at the first issue.
