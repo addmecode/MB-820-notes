@@ -6446,6 +6446,13 @@ Why it is safer:
 - you can refactor more freely inside your own solution
 - useful when you want decoupling without public API responsibility
 
+Scope of `InternalEvent`:
+- intended for use inside the same module/app boundary
+- not meant as a public extensibility contract for arbitrary external extensions
+- useful when one part of your app should react to another part without creating a public dependency surface
+- can be exposed only to specific friend modules if `internalsVisibleTo` is used deliberately
+- best choice when you want decoupling, but you do not want to promise a stable public hook to the outside world
+
 ### 6. Why choice matters
 Publishing an event creates compatibility responsibility. Public events should be added deliberately and their semantics should remain stable.
 
@@ -6469,38 +6476,47 @@ Important nuance:
 - `InternalEvent` is internal to the module, but can also be exposed to specific friend modules through `internalsVisibleTo`
 - event type changes are compatibility-sensitive, especially for AppSource apps
 
----
+### 7a. `IntegrationEvent` vs `BusinessEvent`
 
-### 8. Why event choice matters architecturally
+`IntegrationEvent`:
+- general extensibility hook
+- often technical or process-oriented
+- commonly used for `OnBefore...` / `OnAfter...` patterns
+- subscribers may influence or extend behavior
 
-Events are not just extension points. They are also contracts.
+Example:
+```al
+[IntegrationEvent(false, false)]
+procedure OnBeforeCreateShipment(var SalesHeader: Record "Sales Header"; var IsHandled: Boolean)
+begin
+end;
+```
 
-If you publish an event publicly, other apps may depend on it. That means later changes become compatibility-sensitive.
+This event means:
+- another extension can inject custom logic before shipment creation
+- `IsHandled` can be used to override or short-circuit standard behavior
 
-This is why choosing between `IntegrationEvent` and `InternalEvent` matters.
+`BusinessEvent`:
+- represents something important that happened in the business process
+- should describe a business fact, not a low-level implementation step
+- often used for integration scenarios, notifications, or external event-driven consumers
 
----
+Example:
+```al
+[BusinessEvent(false)]
+procedure OnShipmentCreated(SalesOrderNo: Code[20]; PostedShipmentNo: Code[20]; CustomerNo: Code[20])
+begin
+end;
+```
 
-### 9. Typical developer scenario
+This event means:
+- shipment creation already happened
+- the event communicates a business outcome
+- subscribers should treat it as a stable business contract
 
-If you want to decouple logic only inside your own app, `InternalEvent` is often safer.
-
-If you want to provide an extensibility point for other apps, `IntegrationEvent` is usually the right choice.
-
-## Exam summary
-
-Remember:
-
-* `IntegrationEvent` = public extensibility event.
-* `BusinessEvent` = business-significant event.
-* `InternalEvent` = internal-only event in the module.
-
-### Possible exam questions
-
-* What is the difference between `IntegrationEvent`, `BusinessEvent`, and `InternalEvent`?
-* Why should public events be added carefully?
-* When is `InternalEvent` safer than `IntegrationEvent`?
-
+Simple rule:
+- use `IntegrationEvent` when you want an extensibility point in code flow
+- use `BusinessEvent` when you want to publish that a business-relevant thing happened
 ---
 
 ## 39. Sequential Tips
