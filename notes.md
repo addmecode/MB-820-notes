@@ -5045,16 +5045,77 @@ If code depends on an interface like `IPriceProvider`, then the rest of the solu
 JSON is the most common payload format in modern BC integrations. It appears in REST APIs, middleware communication, and service responses.
 
 ### 2. Main AL JSON types
-- `JsonObject`
-- `JsonArray`
-- `JsonToken`
-- `JsonValue`
-
-### 3. Meaning of each type
 - `JsonObject`: key/value structure
 - `JsonArray`: ordered list
 - `JsonValue`: scalar value such as text, number, boolean
 - `JsonToken`: generic JSON node that can later be interpreted as object/array/value
+
+Examples:
+
+`JsonObject`
+
+```al
+var
+  Obj: JsonObject;
+begin
+  Obj.Add('customerNo', '10000');
+  Obj.Add('blocked', false);
+end;
+```
+
+Represents JSON like:
+
+```json
+{
+  "customerNo": "10000",
+  "blocked": false
+}
+```
+
+`JsonArray`
+
+```al
+var
+  Arr: JsonArray;
+begin
+  Arr.Add('10000');
+  Arr.Add('20000');
+end;
+```
+
+Represents JSON like:
+
+```json
+["10000", "20000"]
+```
+
+`JsonValue`
+
+```al
+var
+  Val: JsonValue;
+begin
+  Val.SetValue('Customer A');
+end;
+```
+
+Represents one scalar JSON value, for example:
+
+```json
+"Customer A"
+```
+
+`JsonToken`
+
+```al
+var
+  Tok: JsonToken;
+begin
+  Tok.ReadFrom('{"customerNo":"10000"}');
+end;
+```
+
+`JsonToken` is the generic wrapper. After reading JSON, you can later convert it with `AsObject()`, `AsArray()`, or `AsValue()` depending on what the JSON node actually is.
 
 ### 4. Common operations
 - `ReadFrom`
@@ -5065,6 +5126,73 @@ JSON is the most common payload format in modern BC integrations. It appears in 
 - `AsObject`
 - `AsArray`
 - `AsValue`
+
+What they do:
+
+* `ReadFrom` -> parses JSON text into a JSON variable
+* `WriteTo` -> converts a JSON variable back to text
+* `Add` -> adds a property to an object or an item to an array
+* `Get` -> reads a property or item into a `JsonToken`
+* `Contains` -> checks whether an object contains a given property
+* `AsObject` -> interprets a `JsonToken` as `JsonObject`
+* `AsArray` -> interprets a `JsonToken` as `JsonArray`
+* `AsValue` -> interprets a `JsonToken` as `JsonValue`
+
+Example AL code:
+
+```al
+procedure JsonOperationsExample()
+var
+  JsonObj: JsonObject;
+  JsonArr: JsonArray;
+  JsonTok: JsonToken;
+  JsonText: Text;
+  CustomerNo: Text;
+begin
+  JsonObj.Add('customerNo', '10000');
+  JsonObj.Add('name', 'Customer A');
+
+  JsonArr.Add('sales');
+  JsonArr.Add('export');
+  JsonObj.Add('tags', JsonArr);
+
+  JsonObj.WriteTo(JsonText);
+
+  Clear(JsonObj);
+  JsonObj.ReadFrom(JsonText);
+
+  if JsonObj.Contains('customerNo') then begin
+    JsonObj.Get('customerNo', JsonTok);
+    CustomerNo := JsonTok.AsValue().AsText();
+  end;
+
+  JsonObj.Get('tags', JsonTok);
+  JsonArr := JsonTok.AsArray();
+end;
+```
+
+What this example shows:
+
+* `Add` builds the JSON
+* `WriteTo` serializes it to text
+* `ReadFrom` parses the text back
+* `Contains` checks whether a property exists
+* `Get` retrieves a property into `JsonToken`
+* `AsValue` reads a scalar value
+* `AsArray` reads an array node
+
+The JSON built by that example looks like this:
+
+```json
+{
+  "customerNo": "10000",
+  "name": "Customer A",
+  "tags": [
+    "sales",
+    "export"
+  ]
+}
+```
 
 ### 5. Typical parse pattern
 ```al
@@ -5091,27 +5219,6 @@ JsonObj.WriteTo(JsonText);
 
 ---
 
-### 8. Why JSON is so central in MB-820 topics
-
-JSON appears together with:
-
-* `HttpClient`
-* REST APIs
-* external integrations
-* middleware scenarios
-
-So understanding AL JSON types is not isolated knowledge. It connects directly to integration coding.
-
----
-
-### 9. Typical developer scenario
-
-Suppose a REST API returns a payload where the root can be either an object or an array depending on the operation.
-
-In that case, `JsonToken` is useful because you can read the payload first and then inspect whether it should be treated as an object, array, or scalar value.
-
----
-
 ### 10. Most important rules and practices
 
 * Use `JsonObject` for key/value payloads.
@@ -5119,38 +5226,6 @@ In that case, `JsonToken` is useful because you can read the payload first and t
 * Use `JsonToken` when the shape is not fixed yet.
 * Check whether properties exist before reading them.
 * Validate the HTTP response before parsing the JSON.
-
----
-
-### 11. Common pitfalls
-
-#### Pitfall 1
-
-Assuming every payload root is a `JsonObject`
-
-* some payloads are arrays or other token types
-
-#### Pitfall 2
-
-Parsing JSON before verifying the response really contains the expected business payload
-
-* error payloads often have a different shape
-
-## Exam summary
-
-Remember:
-
-* `JsonToken` is the generic JSON node type.
-* `JsonObject`, `JsonArray`, and `JsonValue` represent specific JSON shapes.
-* JSON is central to REST integrations in Business Central.
-
-### Possible exam questions
-
-* What is the difference between `JsonObject`, `JsonArray`, `JsonValue`, and `JsonToken`?
-* Why is `JsonToken` useful when the shape of the payload is not fixed?
-* What common mistakes happen when parsing JSON in AL?
-
----
 
 ## 24. Style and StyleExpr on Page Fields
 
