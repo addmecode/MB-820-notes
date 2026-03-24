@@ -6355,45 +6355,6 @@ report 50132 "Sales Summary"
   }
 }
 ```
-
----
-
-### 6. Why this matters in user assistance
-
-This feature lets users move from the current UI context directly to relevant help content.
-
-So it is part of:
-
-* usability
-* adoption
-* documentation integration
-
-not only of AL syntax.
-
----
-
-### 7. Common pitfalls
-
-#### Pitfall 1
-
-Setting only the app-level URL and forgetting the object-level mapping
-
-* then users may not get the intended page-specific help
-
-## Exam summary
-
-Remember:
-
-* `contextSensitiveHelpUrl` is set in `app.json`.
-* `ContextSensitiveHelpPage` maps the object to a specific help target.
-* Both levels matter.
-
-### Possible exam questions
-
-* What is the difference between `contextSensitiveHelpUrl` and `ContextSensitiveHelpPage`?
-* Why are both app-level and object-level help settings needed?
-* Which objects can use `ContextSensitiveHelpPage`?
-
 ---
 
 ## 38. Event Types
