@@ -4333,15 +4333,9 @@ What this example shows:
 - controlled file-based contracts
 
 ### 3. Main elements
-- `tableelement`
-- `fieldelement`
-- `textelement`
-- request page/filter options
-
-What they are:
-
 * `tableelement` -> binds part of the XmlPort structure to a table and iterates through its records
 * `fieldelement` -> maps one field from the current table record into the exported/imported structure
+* `fieldattribute` -> maps one field from the current table record to an XML attribute instead of a nested XML element
 * `textelement` -> defines a plain structural text/XML node that is not directly bound to a table field
 * request page/filter options -> let the user choose filters or parameters before import/export runs
 
@@ -4349,8 +4343,21 @@ How to think about them:
 
 * `tableelement` = record loop
 * `fieldelement` = field mapping
+* `fieldattribute` = field mapped as an XML attribute on an element
 * `textelement` = structural/container node
 * request page/filter options = runtime selection input
+
+Important nuance about `fieldattribute`:
+
+* it is used only in `Format = Xml`, because attributes are an XML concept
+* it must be defined inside the element it belongs to
+* attributes describe an element, while child elements carry nested content
+* in practice, use `fieldattribute` when the external XML contract expects metadata like `code="..."` or `type="..."`
+
+Simple difference:
+
+* `fieldelement(Name; Customer.Name)` -> `<Name>School of Fine Art</Name>`
+* `fieldattribute(City; Customer.City)` inside another element -> `<Address City="Warsaw">...</Address>`
 
 Example using all of them:
 
@@ -4376,14 +4383,24 @@ xmlport 50101 "Export Filtered Customers"
       {
         RequestFilterFields = "No.", City;
 
-        fieldelement(No; Customer."No.")
+        fieldelement(CustomerData; Customer.Name)
+        {
+          fieldattribute(No; Customer."No.")
+          {
+          }
+          fieldattribute(City; Customer.City)
+          {
+          }
+        }
+        fieldelement(BalanceLCY; Customer."Balance (LCY)")
         {
         }
-        fieldelement(Name; Customer.Name)
+        textelement(ExportType)
         {
-        }
-        fieldelement(City; Customer.City)
-        {
+          trigger OnBeforePassVariable()
+          begin
+            ExportType := 'Full';
+          end;
         }
       }
     }
@@ -4396,7 +4413,9 @@ Where each element appears:
 * `textelement(Customers)` -> structural root node
 * `textelement(ExportInfo)` -> additional text node not bound directly to a table field
 * `tableelement(Customer; Customer)` -> record loop through the `Customer` table
-* `fieldelement(...)` -> outputs selected fields from each customer
+* `fieldelement(CustomerData; ...)` -> outputs a nested element for each customer
+* `fieldattribute(...)` -> outputs values as XML attributes on that element
+* `fieldelement(BalanceLCY; ...)` -> outputs a normal child element with field content
 * `RequestFilterFields = "No.", City` -> request page/filter options for the user before export
 
 ### 4. Why XmlPorts still matter
