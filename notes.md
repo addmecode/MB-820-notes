@@ -7190,6 +7190,73 @@ So a good way to remember it is:
 
 ## 46. What is usePublicURLFromServer in launch.json?
 
+### 1. What it is
+`usePublicURLFromServer` is a `launch.json` setting that affects which base URL Visual Studio Code uses when opening/debugging Business Central.
+
+It is mainly relevant for:
+- on-prem development
+- scenarios where the server's public URL and the developer's preferred URL are different
+
+### 2. What it controls
+This setting decides whether VS Code should use:
+- the `PublicWebBaseURL` returned by the Business Central server
+
+or
+
+- the host specified in the `server` property in `launch.json`
+
+So in simple terms:
+- `true` = trust the server's public URL
+- `false` = override that behavior and use the `server` value from `launch.json`
+
+### 3. Why this exists
+This solves a common local/on-prem development problem.
+
+Example problem:
+- you press `F5`
+- Business Central opens using something like `http://some-server-name:48900`
+- but you actually wanted `http://localhost:48900`
+
+Without this setting, the server can redirect you to its configured public web base URL.
+
+With:
+```json
+"usePublicURLFromServer": false
+```
+
+VS Code uses the host from your `launch.json` instead.
+
+### 4. Typical example
+```json
+{
+  "name": "Your own server",
+  "type": "al",
+  "request": "launch",
+  "server": "http://localhost",
+  "serverInstance": "BC250",
+  "authentication": "Windows",
+  "usePublicURLFromServer": false
+}
+```
+
+Meaning:
+- when debugging starts, VS Code does not rely on the NST `PublicWebBaseURL`
+- it uses `http://localhost` from the `server` setting
+
+### 5. When to use `true`
+Use `true` when:
+- the Business Central server is configured correctly with the right public URL
+- users/devs should open the environment through that public endpoint
+- reverse proxy / DNS / published external address should be respected
+
+### 6. When to use `false`
+Use `false` when:
+- local development should open a different host than the server advertises
+- `localhost` should be used instead of machine name
+- the server's public URL is inconvenient or wrong for your debugging setup
+- you want the `server` field in `launch.json` to win
+---
+
 ## 47. What is ODataKeyFields on api page?
 
 ## 48.  What is Read Scale-Out in business central? how it works? where can it be configured?
