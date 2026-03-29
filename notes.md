@@ -7259,4 +7259,82 @@ Use `false` when:
 
 ## 47. What is ODataKeyFields on api page?
 
+### 1. What it is
+`ODataKeyFields` is a page property that defines which field or fields are used as the OData key for identifying a record through the endpoint.
+
+It is especially important on:
+- API pages
+- pages exposed through OData
+
+Example:
+```al
+page 50200 CustomerApi
+{
+  PageType = API;
+  APIPublisher = 'adatum';
+  APIGroup = 'sales';
+  APIVersion = 'v1.0';
+  EntityName = 'customer';
+  EntitySetName = 'customers';
+  SourceTable = Customer;
+  ODataKeyFields = SystemId;
+}
+```
+
+### 2. What it controls
+`ODataKeyFields` determines how a single record is addressed in the URL.
+
+So this property controls:
+- which field acts as the public key in the OData/API endpoint
+- how Business Central resolves requests for one specific entity
+
+Typical effect:
+- collection URL = `/customers`
+- single-record URL = `/customers(<key>)`
+
+If `ODataKeyFields = SystemId`, the key in the URL is based on `SystemId`.
+
+### 3. Why it matters so much on API pages
+On API pages, the external consumer needs a stable way to identify one entity.
+
+That is why `SystemId` is very commonly used:
+- it is globally unique
+- it is stable
+- it is better for integrations than business fields that can change
+
+So the exam-safe practical answer is:
+- `ODataKeyFields` defines the external record identifier used by the OData/API endpoint
+- on modern API pages, `SystemId` is usually the best choice
+
+### 4. Important difference from table primary key
+This is a very important nuance.
+
+`ODataKeyFields` does **not** change:
+- the primary key of the source table
+- database storage structure
+- table indexing by itself
+
+It only changes:
+- which field(s) the OData/API endpoint uses as the key in the URL and entity identification
+
+So:
+- table PK = internal table/database key definition
+- `ODataKeyFields` = public OData/API identification key
+
+These are related concepts, but not the same thing.
+
+### 5. Can it contain more than one field?
+Yes.
+
+You can define multiple fields if the endpoint should identify a record by a composite key.
+
+Conceptually:
+```al
+ODataKeyFields = "Document Type", "No.";
+```
+
+But in practice for API pages:
+- a single stable field such as `SystemId` is usually cleaner and safer for integrations
+---
+
 ## 48.  What is Read Scale-Out in business central? how it works? where can it be configured?
