@@ -6852,6 +6852,85 @@ They mean:
 
 ## 42. Bc SaaS is multi-tenant – where do you create a tenant? Are the environments visible in the Admin Centre tenants?
 
+### 1. First clarify the word “tenant”
+In Business Central SaaS, `tenant` does **not** usually mean something you manually create inside Business Central itself.
+
+In the online model, the tenant is essentially the customer's:
+- Microsoft Entra tenant
+- Microsoft 365 / Dynamics 365 tenant boundary
+
+Business Central environments then live **inside** that tenant.
+
+So the safest exam interpretation is:
+- first you have an Entra/Microsoft 365 tenant
+- then Business Central environments are provisioned within it
+
+### 2. Where is the tenant created?
+Normally, you do **not** create a new Business Central SaaS tenant in the Business Central Admin Center.
+
+The tenant is created at the Microsoft cloud identity/subscription level, for example when:
+- a company is onboarded into Microsoft 365 / Microsoft Entra
+- a customer gets their Dynamics 365 Business Central subscription
+- a partner provisions a customer tenant through Microsoft cloud onboarding processes
+
+So from a practical BC exam point of view:
+- the tenant comes from Microsoft cloud tenancy
+- the Business Central Admin Center is mainly for managing BC environments inside that tenant
+
+### 3. What do you create in the Business Central Admin Center?
+In the Business Central Admin Center, you typically create and manage:
+- production environments
+- sandbox environments
+- updates
+- notifications
+- environment operations such as copy or restore, where supported
+
+So:
+- **tenant creation** = not the normal task of the BC Admin Center
+- **environment creation** = yes, this is a normal BC Admin Center task
+
+### 4. Are environments visible in the Admin Center?
+Yes.
+
+The Business Central Admin Center shows the environments that belong to the current tenant.
+
+Typical examples:
+- Production
+- Sandbox 1
+- Sandbox 2
+
+For each environment, admins can usually see/manage things such as:
+- environment type
+- version
+- update state
+- country/region
+- operations like copy, upgrade handling, or open environment
+
+### 5. Are “tenants” visible there as a list?
+Usually, no, not in the way people often imagine.
+
+The Business Central Admin Center is typically scoped to one tenant context.
+What you normally see there is:
+- the current tenant context
+- the list of Business Central environments inside that tenant
+
+But the normal BC Admin Center experience is:
+- you are already inside one tenant
+- then you manage that tenant's environments
+
+### 6. Why Business Central SaaS is called multi-tenant
+Business Central online is a multi-tenant service because Microsoft runs one cloud service platform for many customers.
+
+But each customer tenant is logically isolated.
+
+That means:
+- Microsoft operates the shared SaaS platform
+- customer data and environments stay separated by tenant
+
+This is different from saying:
+- one customer admin manually creates many low-level BC tenants in the Admin Center
+---
+
 ## 43. Is commitbehavior only used in tests?
 
 ## 44. What does the “AllowScheduling” option in the report mean?
