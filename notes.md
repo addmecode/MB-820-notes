@@ -7109,6 +7109,85 @@ This is a common exam nuance.
 
 ## 45. What is ExecutionContext in launch.json?
 
+### 1. What it is
+`executionContext` in `launch.json` is a setting used for **snapshot debugging**.
+
+It specifies what kind of snapshot session Visual Studio Code should establish.
+
+Available values:
+- `Debug`
+- `DebugAndProfile`
+- `Profile`
+
+Example:
+```json
+{
+  "name": "snapshotInitialize: Microsoft production cloud",
+  "type": "al",
+  "request": "snapshotInitialize",
+  "environmentType": "Production",
+  "environmentName": "production",
+  "breakOnNext": "WebClient",
+  "executionContext": "DebugAndProfile"
+}
+```
+
+### 2. Where it is used
+This setting is relevant for:
+- `request: "snapshotInitialize"`
+
+It is used when you initialize a snapshot debugging session against:
+- cloud environments
+- on-prem environments
+
+It is **not** the main setting for normal:
+- `launch`
+- `attach`
+
+So if the question is about standard publish/debug launch configurations, `executionContext` is usually not the key property there.
+
+### 3. What the values mean
+`Debug`:
+- creates a snapshot mainly for debugging
+- lets you inspect execution flow in the recorded snapshot
+- focused on debugging rather than profiling output
+
+`DebugAndProfile`:
+- combines debugging and profiling capabilities
+- useful when you want to inspect code flow and also analyze performance-related information
+
+`Profile`:
+- creates a profiling-oriented snapshot
+- used when performance profiling is the main goal
+- especially relevant with AL Profiler scenarios
+
+Simple rule:
+- `Debug` = debug
+- `DebugAndProfile` = debug + profile
+- `Profile` = profile only
+
+### 4. Relation to AL Profiler
+`executionContext` is closely related to profiling.
+
+Important nuance:
+- if you want to use the snapshot for profiling, `executionContext` must be `DebugAndProfile` or `Profile`
+
+This is why the property often appears together with:
+- `profilingType`
+- `profileSamplingInterval`
+- `snapshotVerbosity`
+
+### 5. Typical related settings
+In snapshot debugging, `executionContext` is often used together with:
+- `breakOnNext` = which next session to hook into, for example `WebClient`, `WebServiceClient`, or `Background`
+- `snapshotVerbosity` = how much execution detail to record
+- `profilingType` = instrumentation or sampling, depending on profiling mode
+
+So a good way to remember it is:
+- `breakOnNext` tells **which session**
+- `executionContext` tells **what kind of snapshot/profiling connection**
+---
+
 ## 46. What is usePublicURLFromServer in launch.json?
 
 ## 47. What is ODataKeyFields on api page?
