@@ -7049,6 +7049,64 @@ Simple interpretation:
 
 ## 44. What does the “AllowScheduling” option in the report mean?
 
+### 1. What it is
+`AllowScheduling` is a report property that determines whether the report can be scheduled to run in the background.
+
+Example:
+```al
+report 50190 "Customer List Export"
+{
+  UsageCategory = ReportsAndAnalysis;
+  ApplicationArea = All;
+  AllowScheduling = true;
+}
+```
+
+Default:
+- `true`
+
+### 2. What the user sees
+If `AllowScheduling = true`:
+- the report request page offers the `Schedule` action from `Send to`
+- the user can choose a date/time to run the report later in the background
+
+If `AllowScheduling = false`:
+- the `Schedule` action is not available
+- the report can still be run immediately, but not scheduled from the request page
+
+So this property does **not** mean:
+- “the report is background-only”
+
+It means:
+- “the report supports user scheduling from the request page”
+
+### 3. What “scheduling” means here
+Scheduling means the user does not have to run the report right now in the interactive session.
+
+Instead, the user can:
+- choose when it should run
+- let it execute later in the background
+
+Typical use cases:
+- long-running reports
+- reports sent to file/email/print later
+- recurring operational reports users want to queue up
+
+### 4. Important relation to request page UX
+`AllowScheduling` also affects request page behavior together with `SaveValues`.
+
+Very important rule:
+- if `AllowScheduling = true` **and** `SaveValues = true`, the report supports multiple previews
+- the request page stays open after preview, so users can change options and preview again
+
+If either property is `false`:
+- the report does not support multiple previews
+- after preview, the request page closes
+- users get `Preview and Close` instead of the normal repeatable preview experience
+
+This is a common exam nuance.
+---
+
 ## 45. What is ExecutionContext in launch.json?
 
 ## 46. What is usePublicURLFromServer in launch.json?
