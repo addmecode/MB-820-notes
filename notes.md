@@ -7338,3 +7338,117 @@ But in practice for API pages:
 ---
 
 ## 48.  What is Read Scale-Out in business central? how it works? where can it be configured?
+
+### 1. What it is
+Read Scale-Out means Business Central can route some **read-only workloads** to a read-only replica of the database instead of always using the primary read-write database.
+
+In database terms:
+- primary database = read/write
+- replica/secondary = read-only copy used for reads
+
+### 2. How it works in Business Central
+Business Central can use a read-only replica when the workload is clearly intended for reading only.
+
+The key mechanism is:
+- `DataAccessIntent = ReadOnly`
+
+This tells the server:
+- “if a read-only replica is available, try to use it for this workload”
+
+Important nuance:
+- this is a **hint**, not an absolute guarantee
+- if no replica is available, Business Central can still use the primary database
+
+So the safe interpretation is:
+- `ReadOnly` enables routing to a replica when supported
+- `ReadWrite` means use the primary database
+
+### 3. Which object types use it
+In practice, this feature is mainly relevant for:
+- reports
+- API pages
+- queries exposed through OData/API
+
+Important nuance:
+- for pages, `DataAccessIntent` only has effect on pages of type `API`
+- for queries, it matters when the query is exposed through OData/API
+- for reports, it applies to report execution when the server can run it against a read-only replica
+
+Example:
+```al
+report 50210 "Sales Analysis"
+{
+  UsageCategory = ReportsAndAnalysis;
+  ApplicationArea = All;
+  DataAccessIntent = ReadOnly;
+}
+```
+
+API page example:
+```al
+page 50211 CustomerApi
+{
+  PageType = API;
+  SourceTable = Customer;
+  Editable = false;
+  DataAccessIntent = ReadOnly;
+}
+```
+
+### 4. What happens if code tries to write
+If the workload is running against a read-only replica:
+- `Insert`
+- `Modify`
+- `Delete`
+
+are not allowed.
+
+If code attempts write operations there:
+- Business Central throws a runtime error/exception
+
+So `Read Scale-Out` is for:
+- viewing
+- reporting
+- querying
+
+It is not for:
+- posting
+- updates
+- business processes that must change data
+
+### 5. Where can it be configured?
+There are two levels to remember.
+
+#### Developer level
+In AL, use:
+- `DataAccessIntent` property on supported objects
+
+Typical values:
+- `ReadOnly`
+- `ReadWrite`
+
+#### Admin level
+Admins can override predefined data access intent for supported objects in the client using:
+- `Database Access Intent List`
+
+This lets admins control whether certain reports, API pages, or queries should prefer read-only access.
+
+### 8. SaaS vs on-prem
+This is an important exam distinction.
+
+#### Business Central online
+In SaaS, Microsoft manages the platform and read scale-out support is available as part of the service architecture.
+
+From the customer/admin point of view:
+- you do not configure Azure SQL replicas directly
+- you mainly control usage through object design and admin data access intent settings
+
+#### Business Central on-prem
+On-prem, the infrastructure must support replicas.
+
+That means configuration depends on:
+- SQL Server / database replica setup
+- Business Central Server configuration
+- environment architecture prepared by admins/infrastructure team
+
+So on-prem has a bigger infrastructure/configuration responsibility than SaaS.
