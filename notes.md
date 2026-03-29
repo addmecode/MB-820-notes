@@ -3726,6 +3726,36 @@ So the practical rule is:
 * `TestIsolation` belongs to the `TestRunner`
 * it controls rollback behavior for the tests that the runner executes
 
+What `TestRunner` is:
+
+* a special codeunit with `Subtype = TestRunner`
+* it is responsible for starting one or more `Subtype = Test` codeunits
+* it acts as the execution wrapper around the tests
+* this is where settings such as `TestIsolation` are applied
+
+How it works:
+
+* the runner starts from its `OnRun` trigger
+* inside `OnRun`, it typically calls one or more test codeunits by using `Codeunit.Run(...)`
+* the called codeunit contains the actual test methods marked with `[Test]`
+* Business Central then executes those test methods within the runner context
+
+So the roles are:
+
+* `Subtype = TestRunner` -> orchestration / grouping / isolation boundary
+* `Subtype = Test` -> actual test procedures and assertions
+
+Simple mental model:
+
+* `TestRunner` = test session controller
+* `Test codeunit` = where the real tests live
+
+Important nuance:
+
+* you do not normally put the actual test logic in the runner
+* the runner usually only decides **which tests run** and **under what isolation behavior**
+* this is why `TestIsolation` is defined on the runner, not on each `[Test]` method
+
 ### 4. Transaction model
 You should also know:
 - `TransactionModel::AutoRollback`
