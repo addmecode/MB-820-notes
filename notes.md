@@ -6782,3 +6782,84 @@ When not to rely on it alone:
 - when rollback behavior is critical
 - when side effects should not happen before all checks pass
 - when you need transactional isolation, use patterns such as `Codeunit.Run` and proper transaction design
+
+## 41. How do permissions defined in an object work? Does this only work if the user has indirect access? What if I have permissions in the object but they haven’t been assigned to the user?
+
+### 1. What it is
+This refers to the `Permissions` property on an AL object such as a codeunit, page, report, xmlport, or query.
+
+Example:
+```al
+codeunit 50170 "Post Something"
+{
+  Permissions = tabledata "Cust. Ledger Entry" = rm;
+}
+```
+
+Meaning:
+- while this object runs, it can use the extra permissions declared in the property
+- this is not the same as assigning a permission set to the user
+- the extra access is only available through that object at runtime
+
+### 2. Default behavior vs object permissions
+By default, an object runs with the same permissions as the user.
+
+If you define `Permissions` on the object:
+- the object can perform the listed operations on behalf of the user
+- but only during execution of that object
+- the user does not permanently gain those permissions outside the object
+
+Typical use:
+- posting routines
+- controlled creation of ledger entries
+- actions that users must do through a business process, not directly in the table
+
+### 3. Does this only work with indirect access?
+Yes, this is the key scenario.
+
+The classic rule is:
+- if the user has `direct` permission already, the object property is not needed for that operation
+- if the user has only `indirect` permission, the operation succeeds only through an object that has the matching `Permissions` property
+- if the user has `no` permission at all, the object property does not help and runtime still fails
+
+So the important exam idea is:
+- `Permissions` on an object is mainly a way to let an object use permissions that the user has only indirectly
+- it does not magically bypass the whole security model
+
+### 4. Runtime matrix to remember
+- no user permission + no object permission = runtime error
+- no user permission + object permission = runtime error
+- indirect user permission + no object permission = runtime error
+- indirect user permission + object permission = success
+- direct user permission + no object permission = success
+- direct user permission + object permission = success
+
+This is the safest exam interpretation.
+
+### 5. User still needs access to run the object
+The user must still be allowed to execute/open the object itself.
+
+For example:
+- a codeunit with extra table permissions still requires the user to be able to run the codeunit through the calling process
+- a page with extra permissions still requires access to the page
+
+So object permissions do not mean:
+- “the user can now do anything”
+
+They mean:
+- “when this object runs, it may perform these extra operations in a controlled way”
+---
+
+## 42. Bc SaaS is multi-tenant – where do you create a tenant? Are the environments visible in the Admin Centre tenants?
+
+## 43. Is commitbehavior only used in tests?
+
+## 44. What does the “AllowScheduling” option in the report mean?
+
+## 45. What is ExecutionContext in launch.json?
+
+## 46. What is usePublicURLFromServer in launch.json?
+
+## 47. What is ODataKeyFields on api page?
+
+## 48.  What is Read Scale-Out in business central? how it works? where can it be configured?
