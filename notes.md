@@ -6931,7 +6931,121 @@ This is different from saying:
 - one customer admin manually creates many low-level BC tenants in the Admin Center
 ---
 
-## 43. Is commitbehavior only used in tests?
+## 43. Where commitbehavior is used?
+
+### 1. What it is
+`CommitBehavior` is an AL method attribute that controls what happens if code calls `Commit()` inside that method scope.
+
+Syntax:
+```al
+[CommitBehavior(CommitBehavior::Ignore)]
+local procedure MyProcedure()
+begin
+end;
+```
+
+Available options:
+- `CommitBehavior::Ignore`
+- `CommitBehavior::Error`
+
+Meaning:
+- `Ignore` = explicit `Commit()` calls are ignored
+- `Error` = explicit `Commit()` calls cause an error
+
+### 2. Is it only used in tests?
+No.
+
+This is the most important answer.
+
+`CommitBehavior` is **not** test-only. It is a general runtime feature for AL methods.
+
+It can be used in:
+- production code
+- integration/event scenarios
+- validation flows
+- tests
+
+So the exam-safe answer is:
+- tests are only one possible use case
+- the attribute is meant more broadly for transaction/commit control
+
+### 3. Where it is commonly used
+Typical real uses:
+- on methods that must stay atomic
+- on event publishers, so subscribers cannot unexpectedly commit
+- on validation logic, where partial persistence would be dangerous
+- on test methods or helper methods, when you want to stop code from committing during a test flow
+
+### 4. Very important event scenario
+One of the most important practical uses is on extensibility points such as events.
+
+Example:
+```al
+codeunit 50180 "Posting Mgt."
+{
+  [CommitBehavior(CommitBehavior::Ignore)]
+  [IntegrationEvent(false, false)]
+  procedure OnBeforeFinalizePosting()
+  begin
+  end;
+
+  procedure PostDocument()
+  begin
+    // do work
+    OnBeforeFinalizePosting();
+    // do more work
+    Commit();
+  end;
+}
+```
+
+Why this matters:
+- subscribers may contain third-party code
+- without protection, a subscriber could call `Commit()` in the middle of your business process
+- that could break atomicity and leave partially persisted data
+
+So `CommitBehavior` is often used to protect important transaction boundaries in extensible code.
+
+### 6. Scope rules to remember
+`CommitBehavior` only applies:
+- to the method scope where it is declared
+- to explicit `Commit()` calls
+
+Important official nuance:
+- it does **not** apply to implicit commits performed as part of `Codeunit.Run`
+
+That is an exam trap.
+
+So if the question is:
+- “Does `CommitBehavior` block every possible database commit?”
+
+the safe answer is:
+- no, it controls explicit `Commit()` calls in method scope, not every possible commit mechanism
+
+### 7. Nested scope behavior
+You can only make commit behavior more restrictive, not less restrictive.
+
+Practical meaning:
+- if a parent scope effectively behaves like `Error`, a child method cannot relax that to `Ignore`
+- the stronger restriction wins
+
+So think of it as:
+- commit restrictions can flow downward
+- child code cannot weaken a stricter outer rule
+
+### 8. Typical options and when to choose them
+Use `CommitBehavior::Ignore` when:
+- you want to silently suppress explicit commits
+- you want subscriber code or helper code to continue running, but without persisting mid-way
+
+Use `CommitBehavior::Error` when:
+- a commit inside that scope would be a real bug
+- you want to fail fast and make the violation obvious
+
+Simple interpretation:
+- `Ignore` = protective and tolerant
+- `Error` = protective and strict
+---
 
 ## 44. What does the “AllowScheduling” option in the report mean?
 
